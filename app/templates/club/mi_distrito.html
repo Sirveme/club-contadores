@@ -1,0 +1,72 @@
+{% extends "club/base.html" %}
+{% set hoja = "distritos" %}
+{# Nuevos Negocios del distrito del plan gratis, por enlace personal (/mi-distrito?t=...). #}
+{% block titulo %}{% if sub %}{{ tx.d_titulo.format(distrito=distrito) }}{% else %}Enlace no válido{% endif %} · Club de Contadores{% endblock %}
+{% block head %}
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=7">
+{% endblock %}
+{% block contenido %}
+<div class="portal distritos mi-distrito" id="hoja">
+  <section class="plan pl-gratis">
+  {% if not sub %}
+    <header class="plan-cab">
+      <p class="antetitulo">{{ tx.antetitulo }}</p>
+      <h1>Enlace no válido</h1>
+      <p class="linea">Este enlace no corresponde a ningún registro. <a href="/nuevos-negocios">Regístrate con tu RUC</a>.</p>
+    </header>
+    <p class="muro-enlaces"><a href="{{ inicio }}">← Volver al inicio</a></p>
+  {% else %}
+    <p class="muro-enlaces"><a href="{{ inicio }}">← Volver al inicio</a></p>
+    <header class="plan-cab">
+      <p class="antetitulo">{{ tx.antetitulo }} · {{ tx.tu_distrito }}</p>
+      <h1>{{ titular }}</h1>
+      <p class="linea">{% if saludo %}{{ saludo }}<br>{% endif %}
+        {%- if not total %}{{ tx.d_vacio.format(distrito=distrito) }}
+        {%- elif total == 1 %}{{ tx.d_linea_1.format(distrito=distrito, desde=desde) }}
+        {%- else %}{{ tx.d_linea_n.format(n=total|miles, distrito=distrito, desde=desde) }}{% endif %}</p>
+      {% if total %}<p class="cta-cab"><a href="/mi-distrito/descargar?t={{ token|urlencode }}">{{ tx.excel }}</a></p>{% endif %}
+    </header>
+
+    {% if mas_distritos or hay_pago %}
+    <div class="md-planes">
+      {% if mas_distritos %}<a href="{{ url_mas_distritos }}">Más distritos con el plan {{ mas_distritos.nombre }}</a>{% endif %}
+      {% if hay_pago %}<a href="{{ inicio }}">Ver los planes del Club</a>{% endif %}
+    </div>
+    {% endif %}
+
+    {% if desglose %}
+    <div class="dist-tabla">
+      <table>
+        <thead><tr>{% for c in tx.d_cols %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for d in desglose %}
+          <tr><td>{{ d.mes_label }}{% if not d.comparable %} *{% endif %}</td><td>{{ d.juridicas|miles }}</td>
+            {% if d.comparable %}<td>{{ d.naturales_con_negocio|miles }}</td><td class="t">{{ d.negocios|miles }}</td>
+            {% else %}<td class="nd">—</td><td class="nd">—</td>{% endif %}</tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <p class="dist-ayuda">{{ tx.d_nota }}{% if desglose|rejectattr("comparable")|list %} * {{ tx.d_nota_sin_separar }}{% endif %}</p>
+      <p class="dist-ayuda">{{ tx.d_nota_lista }}</p>
+    </div>
+    {% endif %}
+
+    {% for m in meses %}
+    <details class="dist-mes"{% if loop.first %} open{% endif %}>
+      <summary><b>{{ m.mes_label }}</b><span>{{ tx.d_mes_1 if m.total == 1 else tx.d_mes.format(n=m.total|miles) }}</span></summary>
+      <ul>
+        {% for n in m.negocios %}
+        <li><b>{{ n.razon_social }}</b>
+          <span>{% if n.fecha %}{{ tx.d_inscrita.format(fecha=n.fecha) }} · {% endif %}RUC {{ n.ruc }}{% if n.descripcion %} · {{ n.descripcion }}{% endif %}</span></li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endfor %}
+
+    <p class="muro-enlaces"><a href="{{ inicio }}">← Volver al inicio</a></p>
+  {% endif %}
+  </section>
+</div>
+{% endblock %}

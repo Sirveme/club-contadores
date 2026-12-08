@@ -11,10 +11,13 @@ import os
 import re
 import json
 import secrets
+import time
 import datetime as dt
 from typing import Optional
 
 import asyncpg
+
+from . import actividades
 
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 
@@ -510,7 +513,7 @@ async def nn_adelanto(ubigeo: str) -> list[dict]:
     by_mes: dict[str, list] = {}
     for m in muestras:
         by_mes.setdefault(m["mes"], []).append(
-            {"razon_social": m["razon_social"], "ruc": m["ruc"], "fecha": m["fecha"]})
+            {"razon_social": actividades.reparar(m["razon_social"]), "ruc": m["ruc"], "fecha": m["fecha"]})
     return [{"mes": t["mes"], "total": t["tot"], "negocios": by_mes.get(t["mes"], [])}
             for t in totales]
 
@@ -578,27 +581,35 @@ async def nn_suscriptor_por_token(token: str) -> dict | None:
     return dict(row) if row else None
 
 
-async def nn_confirmar_correo(token: str, nuevo_correo: str | None) -> dict:
-    """Marca el correo como confirmado; si viene uno nuevo, lo actualiza (con dedup
-    por lower(correo)). Devuelve {ok, correo, motivo}."""
-    token = (token or "").strip()
-    if not token or demo_mode():
-        return {"ok": bool(demo_mode())}
+_ciiu_cache: tuple[float, dict] = (0.0, {})
+
+
+async def _nn_catalogo_ciiu() -> dict:
+    """Codigo CIIU -> descripcion completa, tomada de las filas que SI la traen entera (julio).
+    Con cache de 6 horas: solo cambia cuando se carga un mes nuevo."""
+    global _ciiu_cache
+    hasta, cat = _ciiu_cache
+    if time.monotonic() < hasta:
+        return cat
+    rows = await _pool.fetch(
+        """
+        SELECT DISTINCT ON (k) k, d FROM (
+          SELECT lpad(ciiu, 4, '0') k, descripcion d, count(*) n FROM nuevos_negocios
+          WHERE ciiu ~ '^[0-9]{3,4}$' AND length(descripcion) > 40 AND descripcion !~ '_x00|Ã'
+          GROUP BY 1, 2) x
+        ORDER BY k, n DESC, length(d) DESC
+        """)
+    cat = {r["k"]: r["d"] for r in rows}
+    _ciiu_cache = (time.monotonic() + 6 * 3600, cat)
+    return cat
+
+
+async def nn_ultimo_mes() -> str | None:
+    """El ultimo mes cargado en la base ('2026-08')."""
+    if demo_mode():
+        return None
     assert _pool is not None
-    if nuevo_correo:
-        try:
-            row = await _pool.fetchrow(
-                "UPDATE suscriptores SET correo = $2, correo_confirmado_en = now() "
-                "WHERE token_baja = $1 RETURNING correo", token, nuevo_correo.strip().lower())
-        except asyncpg.UniqueViolationError:
-            return {"ok": False, "motivo": "dup_correo"}
-    else:
-        row = await _pool.fetchrow(
-            "UPDATE suscriptores SET correo_confirmado_en = now() "
-            "WHERE token_baja = $1 RETURNING correo", token)
-    if not row:
-        return {"ok": False, "motivo": "no_encontrado"}
-    return {"ok": True, "correo": row["correo"]}
+    return await _pool.fetchval("SELECT max(mes_inscripcion) FROM nuevos_negocios")
 
 
 async def nn_negocios_distrito(ubigeo: str) -> list[dict]:
@@ -617,7 +628,10 @@ async def nn_negocios_distrito(ubigeo: str) -> list[dict]:
               AND razon_social IS NOT NULL AND razon_social <> ''
         ORDER BY mes_inscripcion DESC, fecha_inscripcion DESC NULLS LAST, ruc
         """, ubigeo)
-    return [dict(r) for r in rows]
+    catalogo = await _nn_catalogo_ciiu()
+    return [{**r, "razon_social": actividades.reparar(r["razon_social"]),
+             "descripcion": actividades.completar(r["descripcion"], catalogo.get(actividades.codigo(r["ciiu"])))}
+            for r in map(dict, rows)]
 
 
 # "Negocio real" = juridica, o persona natural CON negocio/empresa. Se excluye a

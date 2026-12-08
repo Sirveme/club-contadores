@@ -81,6 +81,7 @@ TX = {
     "d_inscrita": "Inscrita el {fecha}",
     "d_nota": "Solo negocios: no cuenta a quien saca RUC sin empresa (independientes).",
     "d_nota_sin_separar": "En los meses marcados no tenemos ese dato para las personas: muestran solo las empresas.",
+    "d_nota_lista": "Las personas con negocio van solo como cantidad: son personas naturales y no publicamos sus nombres ni su RUC, para proteger sus datos personales.",
     "d_cols": ("Mes", "Empresas", "Personas con negocio", "Total negocios"),
     # Errores al guardar
     "e_sesion": "Ingresa al Club para elegir tus distritos.",
@@ -172,6 +173,26 @@ def por_mes(negocios: list[dict]) -> list[dict]:
         grupos.setdefault(n["mes"], []).append(n)
     return [{"mes": m, "mes_label": mes_largo(m, True), "total": len(grupos[m]), "negocios": grupos[m]}
             for m in sorted(grupos, reverse=True)]
+
+
+def titular(n: int, distrito: str, mes: str | None) -> str:
+    """'12 empresas nuevas en Miraflores en agosto de 2026', con su singular."""
+    nombre = mes_largo(mes)
+    if not nombre:
+        return f"Nuevos negocios en {distrito}"
+    cuando = f"en {nombre} de {mes[:4]}"
+    if n == 0:
+        return f"Ninguna empresa nueva en {distrito} {cuando}"
+    cuantas = "1 empresa nueva" if n == 1 else f"{n:,}".replace(",", " ") + " empresas nuevas"
+    return f"{cuantas} en {distrito} {cuando}"
+
+
+def saludo(nombre: str | None) -> str:
+    """'Hola, ACME S.A.C.' sin doble punto cuando la razon social ya termina en punto."""
+    nombre = (nombre or "").strip()
+    if not nombre:
+        return ""
+    return f"Hola, {nombre}" + ("" if nombre.endswith(".") else ".")
 
 
 def nombre_archivo(ubigeo: str) -> str:

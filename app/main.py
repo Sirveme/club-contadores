@@ -922,49 +922,39 @@ def _wa_url(numero: str, mensaje: str) -> str:
     return f"https://wa.me/51{numero}?text={quote(mensaje)}"
 
 
-def _negocios_por_mes(negocios: list) -> list:
-    """Agrupa el listado plano por mes (mas reciente primero) con etiqueta legible."""
-    grupos: dict[str, list] = {}
-    for n in negocios:
-        grupos.setdefault(n["mes"], []).append(n)
-    out = []
-    for mes in sorted(grupos, reverse=True):
-        y, mm = mes.split("-")
-        out.append({"mes": mes, "mes_label": f"{MESES_ES[int(mm)]} {y}",
-                    "total": len(grupos[mes]), "negocios": grupos[mes]})
-    return out
-
-
 @app.get("/mi-distrito", response_class=HTMLResponse)
 async def mi_distrito(request: Request, t: str = ""):
-    """Pagina de datos del distrito (se revela tras registrarse). Listado COMPLETO
-    de juridicas del distrito + confirmar correo + WhatsApp + ofertas del Club."""
+    """Nuevos Negocios del distrito del plan gratis (enlace personal): titular del ultimo mes,
+    resumen por mes, lista completa de empresas y su Excel. Cabecera y estilos del portal."""
+    from . import club, planes as planes_mod, suscripciones
+    from .club_herramientas import ICONOS
+    inicio = club.url_portal(request)
+    base = {"s": await mis_distritos._socio(request), "inicio": inicio, "tx": mis_distritos.TX}
     s = await db.nn_suscriptor_por_token(t)
     if not s:
-        return templates.TemplateResponse(request, "mi_distrito.html",
-                                          {"request": request, "sub": None}, status_code=404)
-    negocios = await db.nn_negocios_distrito(s.get("ubigeo") or "")
-    distrito_disp = titulo(est.nombre_distrito(s.get("ubigeo")) or s.get("distrito") or "") or "tu distrito"
-    nombre = s.get("razon_social") or s.get("nombre_comercial") or "contador"
-    # Los planes del Club (precios y herramientas salen de la base; solo lo que ya funciona).
-    from . import planes as planes_mod, suscripciones
-    from .club_herramientas import ICONOS
-    from .club import url_portal
+        return club.templates.TemplateResponse(request, "club/mi_distrito.html", {**base, "sub": None},
+                                               status_code=404)
+    ubigeo = s.get("ubigeo") or ""
+    negocios = await db.nn_negocios_distrito(ubigeo)
+    desglose = await db.nn_desglose(ubigeo)
+    for d in desglose:
+        d["mes_label"] = mis_distritos.mes_largo(d["mes"], True)
+    distrito = titulo(est.nombre_distrito(ubigeo) or s.get("distrito") or "") or "tu distrito"
+    ultimo = await db.nn_ultimo_mes()
+    empresas = next((d["juridicas"] for d in desglose if d["mes"] == ultimo), 0)
+    meses = mis_distritos.por_mes(negocios)
+    # Los botones a los planes solo salen cuando hay algun plan de pago visible.
     resumen = planes_mod.armar_portal(await planes_mod.cargar(), ICONOS, nn_url="", con_sesion=True, entrar="",
                                       registro="")
-    mas_distritos = await suscripciones.plan_minimo("nn_distritos")      # None si ningun plan visible trae distritos adicionales
-    wa_sugerencia = _wa_url(PSP_WHATSAPP,
-        "Hola, quiero sugerir una herramienta para el Club de Contadores.")
-    desglose = await db.nn_desglose(s.get("ubigeo") or "")
-    for d in desglose:
-        y, mm = d["mes"].split("-")
-        d["mes_label"] = f"{MESES_ES[int(mm)]} {y}"
-    return templates.TemplateResponse(request, "mi_distrito.html", {
-        "request": request, "sub": s, "token": t,
-        "distrito": distrito_disp, "nombre_comercial": s.get("nombre_comercial"),
-        "meses": _negocios_por_mes(negocios), "total_neg": len(negocios), "desglose": desglose,
-        "wa_sugerencia": wa_sugerencia, "planes": resumen["planes"], "mas_distritos": mas_distritos,
-        "url_planes": url_portal(request), "url_mas_distritos": url_portal(request, mas_distritos["codigo"]) if mas_distritos else ""})
+    mas = await suscripciones.plan_minimo("nn_distritos")     # None si ningun plan visible trae distritos adicionales
+    return club.templates.TemplateResponse(request, "club/mi_distrito.html", {
+        **base, "sub": s, "token": t, "distrito": distrito,
+        "titular": mis_distritos.titular(empresas, distrito, ultimo),
+        "saludo": mis_distritos.saludo(s.get("razon_social")),
+        "meses": meses, "total": len(negocios), "desde": meses[-1]["mes_label"] if meses else "",
+        "desglose": desglose, "hay_pago": any(p["de_pago"] for p in resumen["planes"]),
+        "mas_distritos": mas, "url_mas_distritos": club.url_portal(request, mas["codigo"]) if mas else "",
+    }, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/mi-distrito/descargar")
@@ -973,22 +963,6 @@ async def mi_distrito_descargar(t: str = ""):
     if not s or not s.get("ubigeo"):
         return JSONResponse({"error": "no encontrado"}, status_code=404)
     return await mis_distritos.respuesta_excel(s["ubigeo"])     # el mismo Excel que da cada distrito adicional
-
-
-@app.post("/api/nn/confirmar-correo")
-async def api_nn_confirmar_correo(payload: dict):
-    token = (payload.get("token") or "").strip()
-    nuevo = (payload.get("correo") or "").strip()
-    if nuevo and not _CORREO_RE.match(nuevo):
-        return JSONResponse({"ok": False, "error": "Indica un correo válido."}, status_code=422)
-    res = await db.nn_confirmar_correo(token, nuevo or None)
-    if not res.get("ok"):
-        if res.get("motivo") == "dup_correo":
-            return JSONResponse({"ok": False, "error": "Ese correo ya está registrado con otro RUC."},
-                                status_code=409)
-        return JSONResponse({"ok": False, "error": "No pudimos guardar el correo."}, status_code=400)
-    return JSONResponse({"ok": True, "correo": res.get("correo"),
-                         "mensaje": "¡Gracias! Correo confirmado."})
 
 
 @app.get("/reportes/{dep}", response_class=HTMLResponse)

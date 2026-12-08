@@ -221,6 +221,12 @@ body:has(.portal.js) .app { padding-bottom: calc(var(--rail-h) + 6.4em); }
 
 /* --- Mis distritos (el propio + los adicionales del plan) y la pagina de cada distrito --- */
 .distritos .plan-cab h1 { color: var(--pl); font-size: 2.9em; }
+.distritos.mi-distrito .plan-cab h1 { font-size: 2.2em; line-height: 1.04; }
+.mi-distrito .md-planes { display: flex; flex-wrap: wrap; gap: .6em; }
+.mi-distrito .md-planes a { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 2.9em; padding: .3em 1.1em;
+  flex: 1 1 14em; border: 1px solid color-mix(in srgb, var(--pl) 60%, var(--grid)); border-radius: .6em; color: var(--fg); text-decoration: none; font-weight: 600; }
+.mi-distrito .dist-tabla .dist-ayuda + .dist-ayuda { margin-top: .4em; }
+@media (min-width: 1024px) { .distritos.mi-distrito .plan-cab h1 { font-size: 3.2em; } .mi-distrito .md-planes a { max-width: 22em; } }
 body:has(.distritos .pl-p5) { --pl-actual: var(--pl-p5); }      /* el fondo toma el tinte del plan del socio */
 body:has(.distritos .pl-p15) { --pl-actual: var(--pl-p15); }
 body:has(.distritos .pl-p55) { --pl-actual: var(--pl-p55); }
