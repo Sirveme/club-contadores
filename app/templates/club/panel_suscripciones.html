@@ -19,6 +19,34 @@
       y <span class="mono">sql/alter_v19_suscripciones.sql</span>. Después recarga esta página.</p></div></section>
   {% else %}
 
+  {% if pagos_listo %}
+  <section class="panel" aria-label="Pagos por verificar" style="margin-bottom:12px">
+    <header class="panel-cab"><b{% if pagos %} style="color:var(--warn)"{% endif %}>Pagos por verificar{% if pagos %} ({{ pagos|length }}){% endif %}</b>
+      <span>Avisos «Ya pagué» de los socios. Busca cada pago en tu Yape o tu Plin por el titular y la hora; si está, abre al socio y activa su plan.</span></header>
+    {% if pagos %}
+    <div class="tabla-wrap"><table class="tabla">
+      <thead><tr><th>Avisó</th><th>Socio</th><th>DNI</th><th>Plan</th><th>Monto</th><th>Medio</th><th>Titular de la billetera</th><th>Pagó</th><th></th><th></th><th>No aparece</th></tr></thead>
+      <tbody>
+      {% for x in pagos %}
+        <tr><td>{{ x.aviso }}</td><td>{{ x.nombre }}</td><td class="mono">{{ x.dni }}</td><td><b>{{ x.plan_nombre }}</b></td>
+          <td class="mono">S/ {{ x.monto_txt }}</td><td>{{ x.medio }}</td><td><b>{{ x.pagador }}</b></td><td>{{ x.cuando }}</td>
+          <td>{% if x.wa %}<a href="{{ x.wa }}" target="_blank" rel="noopener">Pedir captura ↗</a>{% else %}sin WhatsApp{% endif %}</td>
+          <td><a href="/panel/suscripciones?dni={{ x.dni }}#fActivar">Abrir y activar →</a></td>
+          <td><form method="post" action="/panel/suscripciones/pago-rechazar" class="ver-acciones" style="gap:4px"
+                onsubmit="return confirm('¿Rechazar este aviso de pago? El socio verá el motivo.')">
+              <input type="hidden" name="id" value="{{ x.id }}">
+              <input name="motivo" maxlength="200" placeholder="Motivo (lo ve el socio)" required aria-label="Motivo del rechazo"
+                     style="width:13em;background:var(--bg);color:var(--fg);border:1px solid var(--grid);padding:6px 8px;font:inherit">
+              <button class="btn-ver" type="submit">Rechazar</button></form></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<div class="panel-cuerpo"><p style="margin:0">No hay pagos por verificar.</p></div>{% endif %}
+  </section>
+  {% else %}
+  <div class="msg info">Para recibir los avisos «Ya pagué» de los socios, corre en PGAdmin <span class="mono">sql/alter_v21_pagos.sql</span>.</div>
+  {% endif %}
+
   <section class="panel" aria-label="Buscar" style="margin-bottom:12px">
     <header class="panel-cab"><b>Buscar por DNI</b>
       <span>Control de acceso por plan:
@@ -52,6 +80,7 @@
           {% if p.plan.estado == "gracia" %}<b style="color:var(--warn)">venció el {{ d(p.plan.vence) }}</b>; en gracia hasta el {{ d(p.plan.gracia_hasta) }}
           {% else %}vence el <b>{{ d(p.plan.vence) }}</b> (en {{ p.plan.dias }} día{{ "" if p.plan.dias == 1 else "s" }}){% endif %}
           · renueva a <b>S/ {{ p.plan.precio_renovar_txt }}</b> al mes{% if p.plan.congelado %} (precio congelado){% endif %}.
+          {% if p.wa_activo %}<a href="{{ p.wa_activo }}" target="_blank" rel="noopener">Avisarle por WhatsApp que ya está activo ↗</a>{% endif %}
         {% endif %}</p>
 
       {% if p.buzon_plan or p.buzon.clientes %}
@@ -73,12 +102,18 @@
     <header class="panel-cab"><b>Activar o renovar</b><span>Primero verifica el pago; aquí solo se anota. Renovar el mismo plan empieza donde termina el periodo actual.</span></header>
     <form class="panel-cuerpo" method="post" action="/panel/suscripciones/activar" id="fActivar">
       <input type="hidden" name="dni" value="{{ p.dni }}">
+      {% if p.pago %}
+      <input type="hidden" name="solicitud_id" value="{{ p.pago.id }}">
+      <div class="msg info"><b>Avisó un pago:</b> plan {{ p.pago.plan_nombre }} · S/ {{ p.pago.monto_txt }} por {{ p.pago.medio }} ·
+        titular <b>{{ p.pago.pagador }}</b> · {{ p.pago.cuando }}. El formulario ya trae esos datos: verifica el pago en tu billetera
+        antes de activar. Al activar, su aviso queda cerrado.</div>
+      {% endif %}
       <div class="tabla-wrap"><table class="tabla">
         <thead><tr><th></th><th>Plan</th><th>Qué sería</th><th>Empieza</th><th>Con 1 mes vence</th><th>Precio al mes</th><th>Buzón</th></tr></thead>
         <tbody>
         {% for x in p.propuestas %}
           <tr><td><input type="radio" name="plan" value="{{ x.plan }}" id="pl-{{ x.plan }}" data-mensual="{{ x.mensual_txt }}"
-                {% if x.plan == p.plan.codigo or (p.plan.estado == "sin_plan" and loop.first) %}checked{% endif %} required></td>
+                {% if (p.pago and x.plan == p.pago.plan_codigo) or (not p.pago and (x.plan == p.plan.codigo or (p.plan.estado == "sin_plan" and loop.first))) %}checked{% endif %} required></td>
             <td><label for="pl-{{ x.plan }}"><b>{{ x.nombre }}</b></label></td>
             <td>{{ {"alta": "Alta", "renovacion": "Renovación", "cambio": "Cambio de plan"}[x.tipo] }}</td>
             <td class="mono">{{ d(x.inicio) }}</td><td class="mono">{{ d(x.vence) }}</td>
@@ -94,15 +129,15 @@
         <div class="campo"><label for="cobrado">Monto cobrado (S/)</label>
           <input id="cobrado" name="precio_cobrado" inputmode="decimal" maxlength="9" style="width:8em" placeholder="precio × meses"></div>
         <div class="campo"><label for="canal">Medio</label>
-          <select id="canal" name="canal" required>{% for c in canales %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select></div>
+          <select id="canal" name="canal" required>{% for c in canales %}<option value="{{ c }}"{% if p.pago and p.pago.canal == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
         <div class="campo"><label for="pfecha">Fecha del pago</label>
-          <input id="pfecha" name="pagado_fecha" type="date" value="{{ hoy.isoformat() }}" max="{{ hoy.isoformat() }}"></div>
+          <input id="pfecha" name="pagado_fecha" type="date" value="{{ p.pago.fecha_iso if p.pago else hoy.isoformat() }}" max="{{ hoy.isoformat() }}"></div>
         <div class="campo"><label for="phora">Hora aprox.</label>
-          <input id="phora" name="pagado_hora" type="time"></div>
+          <input id="phora" name="pagado_hora" type="time"{% if p.pago %} value="{{ p.pago.hora_iso }}"{% endif %}></div>
       </div>
       <div class="ver-acciones">
         <div class="campo" style="flex:1 1 14em"><label for="pagador">Titular de la billetera</label>
-          <input id="pagador" name="pagador" maxlength="80" autocomplete="off"></div>
+          <input id="pagador" name="pagador" maxlength="80" autocomplete="off"{% if p.pago %} value="{{ p.pago.pagador }}"{% endif %}></div>
         <div class="campo"><label for="ref">Referencia del pago</label>
           <input id="ref" name="pagook_pago_id" maxlength="60" autocomplete="off"></div>
         <div class="campo"><label for="comp">Comprobante</label>

@@ -4,7 +4,7 @@
 {% block titulo %}{{ tx.mi_plan }} · Club de Contadores{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=5">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=6">
 {% endblock %}
 {% block contenido %}
 <div class="portal mi-plan{% if mi_plan.estado != 'sin_plan' or siguiente %} js{% endif %}" id="hoja">
@@ -23,6 +23,8 @@
         {% if mi_plan.congelado %}<p class="muro-nota">{{ tx.congelado.format(precio=mi_plan.precio_renovar_txt) }}</p>{% endif %}
       {% endif %}
     </header>
+
+    {% if pago %}<p class="muro-nota">{{ tx.pago_en_revision.format(plan=pago.plan) }} <a href="/plan/{{ pago.codigo }}">{{ tx.pago_ver }} →</a></p>{% endif %}
 
     {% if buzon %}
     <p class="muro-nota">{% if buzon.activos >= buzon.plan %}{{ tx.buzon_listo.format(n=buzon.plan) }}{% else %}{{ tx.buzon_pendiente.format(n=buzon.plan) }}{% endif %}</p>
@@ -52,7 +54,7 @@
     </p>
 
     {% if mi_plan.estado != "sin_plan" and renovar_url %}
-    <div class="cta-plan"><a href="{{ renovar_url }}" target="_blank" rel="noopener">{{ tx.renovar.format(precio=mi_plan.precio_renovar_txt) }}</a></div>
+    <div class="cta-plan"><a href="{{ renovar_url }}"{% if renovar_url.startswith("http") %} target="_blank" rel="noopener"{% endif %}>{{ tx.renovar.format(precio=mi_plan.precio_renovar_txt) }}</a></div>
     {% elif siguiente %}
     <div class="cta-plan"><a href="{{ inicio }}#plan-{{ siguiente.codigo }}">{{ tx.ver_planes }}</a></div>
     {% endif %}

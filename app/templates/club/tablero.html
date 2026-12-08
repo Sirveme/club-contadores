@@ -6,7 +6,7 @@
 {% block titulo %}Club de Contadores · Nuevos Negocios{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=5">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=6">
 {% endblock %}
 
 {% block barra %}
@@ -63,6 +63,7 @@
     <i>{{ tx.renovar.format(precio=mi_plan.precio_renovar_txt) if mi_plan.aviso else tx.ver_mi_plan }} →</i>
   </a>
   {% endif %}
+  {% if pago %}<a class="mi-plan-aviso pl-{{ pago.codigo }}" href="/plan/{{ pago.codigo }}"><b>{{ tx.pago_en_revision.format(plan=pago.plan) }}</b><i>{{ tx.pago_ver }} →</i></a>{% endif %}
   {% if portal.oferta %}<p class="pl-oferta">{{ portal.oferta }}</p>{% endif %}
 
   {% if por_activar %}

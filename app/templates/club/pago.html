@@ -1,0 +1,97 @@
+{% extends "club/base.html" %}
+{% set hoja = "pago" %}
+{# "Quiero este plan": monto, Yape y Plin, instrucciones y el aviso "Ya pagué". Montos, numeros y
+   titulares salen de la base; los textos, de pagos.TX. Aqui no se verifica ningun pago. #}
+{% block titulo %}{{ tx.tipo[tipo] }} {{ plan.nombre }} · Club de Contadores{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=6">
+{% endblock %}
+{% block contenido %}
+<div class="portal pago" id="hoja">
+  <section class="plan pl-{{ pendiente.plan_codigo if pendiente else plan.codigo }}">
+    {% if pendiente %}
+    <header class="plan-cab">
+      <p class="antetitulo">{{ pendiente.plan }}</p>
+      <h1>{{ tx.recibido }}</h1>
+      <p class="linea">{{ tx.recibido_linea.format(plan=pendiente.plan) }}</p>
+    </header>
+    <p class="pago-resumen">{{ tx.recibido_det.format(monto=pendiente.monto, medio=pendiente.medio, pagador=pendiente.pagador, cuando=pendiente.cuando) }}</p>
+    <p class="muro-enlaces">
+      <a href="/mi-plan">{{ tx.ver_mi_plan }} →</a>
+      {% if pendiente.wa %}<a href="{{ pendiente.wa }}" target="_blank" rel="noopener">{{ tx.recibido_wa }} ↗</a>{% endif %}
+      <a href="{{ inicio }}">← {{ tx.volver }}</a>
+    </p>
+    {% else %}
+    <header class="plan-cab">
+      <p class="antetitulo">{{ tx.tipo[tipo] }}</p>
+      <p class="precio"><b>S/ {{ plan.precio }}</b> {{ al_mes }}</p>
+      <h1>{{ plan.titular }}</h1>
+      <p class="linea">{{ cubre }}</p>
+    </header>
+    {% if congelado %}<p class="muro-nota">{{ congelado }}</p>{% endif %}
+    {% if rechazado %}
+    <p class="pago-aviso">{{ tx.rechazado.format(fecha=rechazado.fecha) }}{% if rechazado.motivo %} {{ tx.rechazado_motivo.format(motivo=rechazado.motivo) }}{% endif %}
+      {{ tx.rechazado_sigue }}{% if wa_club %} <a href="{{ wa_club }}" target="_blank" rel="noopener">{{ tx.rechazado_wa }} ↗</a>{% endif %}</p>
+    {% endif %}
+
+    <div class="pago-caja">
+      <h2>{{ tx.paga.format(monto=monto, medios=medios) }}</h2>
+      {% if un_numero %}
+      <p class="pago-numero"><span class="pago-num">{{ bills[0].numero_txt }}</span>
+        <button type="button" class="pago-copiar" data-copiar="{{ bills[0].numero }}" data-ok="{{ tx.copiado }}">{{ tx.copiar }}</button></p>
+      {% endif %}
+      <ul class="pago-bills{% if bills|length == 1 %} una{% endif %}">
+        {% for b in bills %}
+        <li class="pago-bill">
+          <b class="pago-medio">{{ b.nombre }}</b>
+          {% if not un_numero %}<span class="pago-num">{{ b.numero_txt }}</span>{% endif %}
+          {% if b.titular %}<span class="pago-tit">{{ tx.a_nombre.format(titular=b.titular) }}</span>{% endif %}
+          {% if not un_numero %}<button type="button" class="pago-copiar" data-copiar="{{ b.numero }}" data-ok="{{ tx.copiado }}">{{ tx.copiar }}</button>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      <ol class="pago-pasos">
+        {% for paso in tx.pasos %}<li>{{ paso.format(monto=monto, medios=medios) }}</li>{% endfor %}
+      </ol>
+    </div>
+
+    <form class="pago-form" id="pagoForm" data-plan="{{ plan.codigo }}" data-enviando="{{ tx.enviando }}" data-falla="{{ tx.e_falla }}" novalidate>
+      <h2>{{ tx.ya_pague }}</h2>
+      {% if bills|length > 1 %}
+      <fieldset class="pago-campo">
+        <legend>{{ tx.con_que }}</legend>
+        <div class="pago-opciones">
+          {% for b in bills %}<label><input type="radio" name="medio" value="{{ b.canal }}" required><span>{{ b.nombre }}</span></label>{% endfor %}
+        </div>
+      </fieldset>
+      {% else %}<input type="hidden" name="medio" value="{{ bills[0].canal }}">{% endif %}
+      <div class="pago-campo">
+        <label for="pagoTitular">{{ tx.titular }}</label>
+        <input id="pagoTitular" name="titular" type="text" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="{{ tx.titular_ejemplo }}" required>
+        <small>{{ tx.titular_ayuda.format(medios=tu_medios) }}</small>
+      </div>
+      <fieldset class="pago-campo">
+        <legend>{{ tx.cuando }}</legend>
+        <div class="pago-cuando">
+          <div class="pago-opciones">
+            <label><input type="radio" name="dia" value="hoy" checked><span>{{ tx.hoy }}</span></label>
+            <label><input type="radio" name="dia" value="ayer"><span>{{ tx.ayer }}</span></label>
+          </div>
+          <label class="pago-hora"><span>{{ tx.hora }}</span><input name="hora" type="time" value="{{ hora_ahora }}" required></label>
+        </div>
+      </fieldset>
+      <p class="pago-msg" id="pagoMsg" role="alert"></p>
+      <button type="submit" class="pago-enviar">{{ tx.enviar.format(monto=monto) }}</button>
+      <p class="pago-despues">{{ tx.despues }}</p>
+    </form>
+
+    <p class="muro-enlaces"><a href="{{ inicio }}#plan-{{ plan.codigo }}">← {{ tx.volver }}</a></p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/club-pago.js?v=1"></script>
+{% endblock %}

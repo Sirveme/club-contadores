@@ -238,10 +238,10 @@ async def activar(persona_id, plan: str, meses: int, *, precio_cobrado: Decimal,
     prop = await proponer(persona_id, plan, meses, dia_pago)
     if not prop:
         return None
-    await db._pool.execute(
+    prop["id"] = await db._pool.fetchval(
         """INSERT INTO club_suscripcion (persona_id, plan_codigo, inicio, vence, meses, precio_cobrado, precio_congelado,
                origen, canal, pagado_en, pagador, nota, pagook_pago_id, comprobante, activado_por)
-           VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, 'manual', $8, $9, $10, $11, $12, $13, $14::uuid)""",
+           VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, 'manual', $8, $9, $10, $11, $12, $13, $14::uuid) RETURNING id""",
         str(persona_id), plan, prop["inicio"], prop["vence"], meses, precio_cobrado, prop["precio_congelado"],
         canal or None, pagado_en, pagador or None, nota or None, pagook_pago_id or None, comprobante or None,
         str(admin_id) if admin_id else None)

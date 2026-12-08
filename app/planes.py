@@ -33,6 +33,10 @@ CACHE_SEG = 60
 # mientras no exista, la herramienta no aparece. cargar() anota si existe en config["_distritos"].
 DISTRITOS_ABIERTO = os.getenv("CLUB_DISTRITOS_ABIERTO", "1").strip() == "1"   # distritos adicionales
 BUZON_ABIERTO = os.getenv("CLUB_BUZON_ABIERTO", "1").strip() == "1"           # buzon SUNAT y SUNAFIL
+# Pantalla de pago: ademas del interruptor, necesita su tabla (sql/alter_v21_pagos.sql) y un numero
+# de Yape o de Plin en club_config. Si falta algo, los botones de los planes siguen yendo a WhatsApp.
+PAGO_ABIERTO = os.getenv("CLUB_PAGO_ABIERTO", "1").strip() == "1"
+BILLETERAS = (("yape", "Yape"), ("plin", "Plin"))
 
 
 def _verificador_abierto() -> bool:
@@ -89,6 +93,8 @@ TEXTOS = {
     "historial": "Tus periodos",
     "buzon_listo": "Tu buzón está activo para {n} clientes.",
     "buzon_pendiente": "Tu plan incluye el buzón de {n} clientes. Lo activamos contigo por WhatsApp.",
+    "pago_en_revision": "Estamos verificando tu pago del plan {plan}.",
+    "pago_ver": "Ver mi aviso",
     # Pagina del plan que hace falta para una herramienta
     "muro_es_del_plan": "es parte del plan {plan}",
     "muro_incluye": "El plan también incluye",
@@ -126,6 +132,22 @@ def invalidar() -> None:
     _cache["t"] = 0.0
 
 
+def billeteras(cfg: dict) -> list[dict]:
+    """Las billeteras con numero cargado en club_config (9 digitos que empiezan en 9), con su titular."""
+    out = []
+    for canal, nombre in BILLETERAS:
+        n = "".join(c for c in (cfg.get(f"{canal}_numero") or "") if c.isdigit())
+        if len(n) == 9 and n.startswith("9"):
+            out.append({"canal": canal, "nombre": nombre, "numero": n, "numero_txt": f"{n[:3]} {n[3:6]} {n[6:]}",
+                        "titular": (cfg.get(f"{canal}_titular") or cfg.get("pago_titular") or "").strip()})
+    return out
+
+
+def pago_abierto(cfg: dict) -> bool:
+    """True si la pantalla de pago puede atender: interruptor, tabla y al menos una billetera."""
+    return PAGO_ABIERTO and cfg.get("_pagos") != "0" and bool(billeteras(cfg))
+
+
 async def cargar() -> dict:
     """Planes activos, limites, herramientas por plan y parametros. Cache de 60 s."""
     ahora = time.monotonic()
@@ -146,6 +168,7 @@ async def cargar() -> dict:
                     "FROM club_plan_herramienta WHERE activo ORDER BY orden, id")]
                 config = {r["clave"]: r["valor"] for r in await con.fetch("SELECT clave, valor FROM club_config")}
                 config["_distritos"] = "1" if await con.fetchval("SELECT to_regclass('club_distrito') IS NOT NULL") else "0"
+                config["_pagos"] = "1" if await con.fetchval("SELECT to_regclass('club_pago_solicitud') IS NOT NULL") else "0"
             if planes:
                 datos = {"planes": planes, "limites": limites, "herramientas": herr, "config": config, "respaldo": False}
             else:
@@ -263,9 +286,11 @@ def armar_portal(datos: dict, iconos: dict, *, nn_url: str, con_sesion: bool, en
                 "video_enlace": video if enlace_ok(video) and not _medio(video, (".mp4", ".webm")) else "",
                 "svg": iconos.get(reg["icono"], iconos["doc"]),
             })
-        # Boton principal del plan. Gratis: a su distrito (con sesion) o a registrarse. De pago: por
-        # ahora al WhatsApp del Club; la pantalla de pago lo reemplaza.
-        if de_pago:
+        # Boton principal del plan. Gratis: a su distrito (con sesion) o a registrarse. De pago: a la
+        # pantalla de pago; si aun no puede atender, al WhatsApp del Club.
+        if de_pago and pago_abierto(cfg):
+            destino = f"/plan/{p['codigo']}"
+        elif de_pago:
             destino = (f"https://wa.me/51{wa_num}?text=" + quote(TEXTOS["wa_msg"].format(plan=nombre))) if len(wa_num) == 9 else ""
         else:
             destino = nn_url if con_sesion else registro

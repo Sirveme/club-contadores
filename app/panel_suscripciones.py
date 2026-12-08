@@ -1,11 +1,13 @@
-"""Panel de suscripciones (/panel/suscripciones): activar un plan registrando el pago, renovar,
-anular, ver quien vence pronto (con el WhatsApp ya redactado) y que buzones faltan activar.
+"""Panel de suscripciones (/panel/suscripciones): los avisos "Ya pagué" por verificar, activar un
+plan registrando el pago, renovar, anular, ver quien vence pronto (con el WhatsApp ya redactado) y
+que buzones faltan activar.
 
 Lo protege el filtro de /panel/* (solo ADMIN_DNI con sesion por DNI). Toda accion que cambia algo
 es un POST que solo se acepta desde el propio sitio. Nada se borra: anular deja el periodo en el
 historial. El cobro NO se verifica aqui: el administrador revisa el pago por su cuenta y lo anota.
 
-Tablas: sql/alter_v18_planes.sql y sql/alter_v19_suscripciones.sql (se corren a mano).
+Tablas: sql/alter_v18_planes.sql, sql/alter_v19_suscripciones.sql y, para los avisos de pago,
+sql/alter_v21_pagos.sql (se corren a mano).
 """
 from __future__ import annotations
 
@@ -16,7 +18,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from . import club, db, identidad, planes
+from . import club, db, identidad, pagos, planes
 from . import suscripciones as S
 from .panel_llaves import NO_CACHE, _mismo_sitio
 
@@ -67,6 +69,20 @@ async def _persona(dni: str) -> dict | None:
             p["propuestas"].append({**prop, "nombre": nombres[x["codigo"]], "mensual_txt": planes._num(prop["precio_mensual"]),
                                     "lista_txt": planes._num(prop["precio_lista"]),
                                     "buzon": S.clientes_buzon(ctx, x["codigo"])})
+    # Su aviso "Ya pagué" por verificar: rellena el formulario de activar.
+    p["pago"] = None
+    sol = await pagos.pendiente_de(p["id"])
+    if sol:
+        m = sol["pagado_aprox"].astimezone(planes.LIMA)
+        p["pago"] = {**sol, "plan_nombre": nombres.get(sol["plan_codigo"], sol["plan_codigo"]),
+                     "medio": dict(planes.BILLETERAS).get(sol["canal"], sol["canal"]), "monto_txt": planes._num(sol["monto"]),
+                     "cuando": pagos.cuando_txt(sol["pagado_aprox"], hoy), "fecha_iso": m.date().isoformat(), "hora_iso": m.strftime("%H:%M")}
+    # WhatsApp ya redactado para avisarle que su plan quedo activo.
+    p["wa_activo"] = ""
+    if p["plan"]["estado"] == "vigente":
+        primer = (p["nombres"] or p["nombre_completo"] or "").strip().split(" ")[0].title()
+        p["wa_activo"] = S.enlace_whatsapp(p["whatsapp"], pagos.mensaje(
+            ctx["cfg"].get("pago_activado_msg"), nombre=primer, plan=p["plan"]["nombre"], fecha=p["plan"]["vence_txt"]))
     return p
 
 
@@ -80,6 +96,8 @@ async def _pagina(request: Request, dni: str = "", aviso: str = "", error: str =
     return club.templates.TemplateResponse(request, "club/panel_suscripciones.html", {
         "s": await club.socio_actual(request), "inicio": club.inicio(request), "listo": listo,
         "t": await S.tablero() if listo else None, "persona": persona, "buscado": buscado,
+        "pagos": await pagos.pendientes() if listo else [],
+        "pagos_listo": (await planes.cargar())["config"].get("_pagos") == "1",
         "aviso": aviso[:200], "error": error[:200], "canales": S.CANALES, "meses_max": S.MESES_MAX,
         "hoy": S.hoy_lima(), "fecha": S.fecha_larga}, headers=NO_CACHE)
 
@@ -153,9 +171,33 @@ async def activar(request: Request):
                            comprobante=f.get("comprobante", ""), admin_id=admin["id"] if admin else None)
     if not prop:
         return _volver(dni, error="No se pudo activar: revisa el plan y los meses.")
+    # Si se activo a partir de su aviso "Ya pagué", el aviso queda cerrado y enlazado al periodo.
+    cerrado = False
+    if f.get("solicitud_id", "").isdigit():
+        cerrado = await pagos.marcar(int(f["solicitud_id"]), "activado", admin["id"] if admin else None,
+                                     persona_id=p["id"], suscripcion_id=prop["id"])
     hecho = {"alta": "Plan activado", "renovacion": "Plan renovado", "cambio": "Plan cambiado"}[prop["tipo"]]
     return _volver(dni, aviso=f"{hecho}: del {S.fecha_larga(prop['inicio'])} al {S.fecha_larga(prop['vence'])}."
-                   + (f" Precio congelado: S/ {planes._num(prop['precio_congelado'])} al mes." if prop["precio_congelado"] is not None else ""))
+                   + (f" Precio congelado: S/ {planes._num(prop['precio_congelado'])} al mes." if prop["precio_congelado"] is not None else "")
+                   + (" Su aviso de pago quedó cerrado." if cerrado else ""))
+
+
+@router.post(RUTA + "/pago-rechazar", response_class=HTMLResponse)
+async def pago_rechazar(request: Request):
+    """Cierra un aviso "Ya pagué" que no se pudo verificar. El socio ve el motivo y puede avisar otra vez."""
+    if not _mismo_sitio(request):
+        return HTMLResponse("Acción no permitida.", status_code=403, headers=NO_CACHE)
+    f = await _form(request)
+    dni = identidad.solo_digitos(f.get("dni"))[:8]
+    motivo = f.get("motivo", "")[:LARGOS["motivo"]]
+    if not f.get("id", "").isdigit():
+        return _volver(dni, error="No encontramos ese aviso de pago.")
+    if len(motivo) < 4:
+        return _volver(dni, error="Escribe el motivo del rechazo: el socio lo verá en su pantalla.")
+    admin = await identidad.persona_actual(request)
+    ok = await pagos.marcar(int(f["id"]), "rechazado", admin["id"] if admin else None, motivo=motivo)
+    return _volver(dni, aviso="Aviso de pago rechazado. El socio verá el motivo y puede avisar otra vez." if ok else "",
+                   error="" if ok else "Ese aviso ya estaba cerrado o no existe.")
 
 
 @router.post(RUTA + "/anular", response_class=HTMLResponse)

@@ -595,8 +595,19 @@ async def club_tablero(request: Request, t: str = ""):
         "s": s, "p": p, "inicio": home, "entrar": entrar,
         "nombre": (s.get("nombre_saludo") or nombre_saludo(s["ruc"] or "", s["razon_social"], s["nombre_comercial"])) if s else None,
         "ubic": ubic, "portal": portal, "cifra": cifra, "nn_url": nn_url, "mi_plan": mi_plan,
+        "pago": await _pago_en_revision(s, portal),
         "foto": FOTO_PORTAL.exists(), "contadores_distrito": contadores_distrito,
         "por_activar": await _por_activar(s, request)})
+
+
+async def _pago_en_revision(s: dict | None, portal: dict) -> dict | None:
+    """El aviso "Ya pagué" que el socio tiene en verificacion: {plan, codigo}. None si no hay."""
+    from . import pagos
+    sol = await pagos.pendiente_de(s["persona_id"]) if s and s.get("persona_id") else None
+    if not sol:
+        return None
+    plan = next((p["nombre"] for p in portal["planes"] if p["codigo"] == sol["plan_codigo"]), sol["plan_codigo"])
+    return {"codigo": sol["plan_codigo"], "plan": plan}
 
 
 async def muro_de_plan(request: Request, herramienta: str, s: dict | None, status_code: int = 200):
@@ -642,11 +653,12 @@ async def club_mi_plan(request: Request):
             activos = await _pool().fetchval("SELECT clientes FROM club_buzon WHERE persona_id = $1::uuid", s["persona_id"]) or 0
             buzon = {"plan": del_plan, "activos": activos}
     tx = portal["textos"]
-    renovar_url = suscripciones.enlace_whatsapp(datos["config"].get("whatsapp_club"),
-                                                tx["wa_renovar"].format(plan=mi_plan["nombre"]))
+    # Renovar: por la pantalla de pago; si aun no puede atender, por el WhatsApp del Club.
+    renovar_url = f"/plan/{mi_plan['codigo']}" if planes_mod.pago_abierto(datos["config"]) else suscripciones.enlace_whatsapp(
+        datos["config"].get("whatsapp_club"), tx["wa_renovar"].format(plan=mi_plan["nombre"]))
     return templates.TemplateResponse(request, "club/mi_plan.html", {
         "s": s, "inicio": inicio(request), "mi_plan": mi_plan, "plan": plan, "siguiente": siguiente,
-        "renovar_url": renovar_url,
+        "renovar_url": renovar_url, "pago": await _pago_en_revision(s, portal),
         "historial": historial, "buzon": buzon, "tx": portal["textos"]}, headers={"Cache-Control": "no-store"})
 
 
