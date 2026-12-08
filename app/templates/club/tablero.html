@@ -6,7 +6,7 @@
 {% block titulo %}Club de Contadores · Nuevos Negocios{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=2">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=3">
 {% endblock %}
 
 {% block barra %}
@@ -47,7 +47,18 @@
 {% endmacro %}
 
 {% block contenido %}
-<div class="portal" id="hoja">
+<div class="portal" id="hoja"{% if mi_plan and mi_plan.estado != "sin_plan" %} data-inicial="{{ mi_plan.codigo }}"{% endif %}>
+  {# Mi plan: siempre a la vista para quien tiene uno; se vuelve aviso cuando faltan pocos dias o ya vencio. #}
+  {% if mi_plan and mi_plan.estado != "sin_plan" %}
+  <a class="mi-plan-aviso {{ mi_plan.aviso or "al-dia" }} pl-{{ mi_plan.codigo }}" href="/mi-plan">
+    <b>{{ tx.mi_plan }}: {{ mi_plan.nombre }}</b>
+    <span>{% if mi_plan.aviso == "gracia" %}{{ tx.aviso_gracia.format(plan=mi_plan.nombre, fecha=mi_plan.vence_txt, gracia=mi_plan.gracia_txt) }}
+      {%- elif mi_plan.dias == 0 %}{{ tx.aviso_vence_hoy.format(plan=mi_plan.nombre) }}
+      {%- elif mi_plan.aviso == "por_vencer" %}{{ tx.aviso_por_vencer.format(plan=mi_plan.nombre, fecha=mi_plan.vence_txt) }}
+      {%- else %}{{ tx.vence_el.format(fecha=mi_plan.vence_txt) }}{% endif %}</span>
+    <i>{{ tx.renovar.format(precio=mi_plan.precio_renovar_txt) if mi_plan.aviso else tx.ver_mi_plan }} →</i>
+  </a>
+  {% endif %}
   {% if portal.oferta %}<p class="pl-oferta">{{ portal.oferta }}</p>{% endif %}
 
   {% if por_activar %}
@@ -115,7 +126,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/club-planes.js?v=2"></script>
+<script src="/static/js/club-planes.js?v=3"></script>
 {% if s %}<script>
 document.getElementById("optDir").addEventListener("change", async e => {
   const msg = document.getElementById("optMsg"), cb = e.target;

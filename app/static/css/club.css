@@ -433,3 +433,6 @@ a { color: inherit; }
 .btn-sec, .btn-peligro { all: unset; cursor: pointer; padding: 7px 14px; border: 1px solid var(--grid); color: var(--fg); background: var(--cell-2); }
 .btn-peligro { border-color: color-mix(in srgb, var(--sem-rojo) 60%, var(--grid)); color: color-mix(in srgb, var(--sem-rojo) 80%, var(--fg)); }
 .btn-sec:hover, .btn-peligro:hover { filter: brightness(1.15); }
+/* Verificador: aviso de que la lista es parte de un plan (un RUC suelto no lo pide) */
+.ver-plan { display: block; margin-top: 6px; padding: 6px 9px; border-left: 2px solid var(--lv-cuenta); background: var(--cell-2); color: var(--fg); }
+.ver-plan a { font-weight: 600; white-space: nowrap; }

@@ -36,6 +36,7 @@ from . import identidad  # noqa: E402  (identidad por persona/DNI: /api/id/...)
 from . import verificador  # noqa: E402  (Verificador multi-padron: /verificador)
 from . import api_v1  # noqa: E402  (API propia con llave: /api/v1/...)
 from . import panel_llaves  # noqa: E402  (panel admin de llaves de la API)
+from . import panel_suscripciones  # noqa: E402  (panel admin de planes y vencimientos)
 from . import extension  # noqa: E402  (puente con la extension Ficha RUC)
 from . import sire  # noqa: E402  (Conversor SIRE: /sire, modo local)
 from . import sire_venta  # noqa: E402  (landing de venta del Conversor SIRE: /sire-club)
@@ -137,6 +138,7 @@ app.include_router(sire.router)
 app.include_router(sire_venta.router)
 app.include_router(extension.router)      # /extension/vincular (puente con la extension Ficha RUC)
 app.include_router(panel_llaves.router)   # /panel/llaves (protegido por proteger_panel)
+app.include_router(panel_suscripciones.router)   # /panel/suscripciones (idem)
 app.mount("/api/v1", api_v1.app)   # API publica con llave (cerrada hasta API_ABIERTA=1)
 app.add_exception_handler(identidad._Rechazo, identidad.manejar_rechazo)
 templates.env.filters["titulo"] = lambda s: titulo(s)  # Title Case peruano en plantillas
@@ -940,9 +942,13 @@ async def mi_distrito(request: Request, t: str = ""):
     negocios = await db.nn_negocios_distrito(s.get("ubigeo") or "")
     distrito_disp = titulo(est.nombre_distrito(s.get("ubigeo")) or s.get("distrito") or "") or "tu distrito"
     nombre = s.get("razon_social") or s.get("nombre_comercial") or "contador"
-    wa_otro = _wa_url(PSP_WHATSAPP,
-        f"Hola, soy {nombre}, RUC {s.get('ruc')}, distrito {distrito_disp}. "
-        f"Quiero los nuevos negocios de otro distrito.")
+    # Los planes del Club (precios y herramientas salen de la base; solo lo que ya funciona).
+    from . import planes as planes_mod, suscripciones
+    from .club_herramientas import ICONOS
+    from .club import url_portal
+    resumen = planes_mod.armar_portal(await planes_mod.cargar(), ICONOS, nn_url="", con_sesion=True, entrar="",
+                                      cta_entrar="", registro="")
+    mas_distritos = await suscripciones.plan_minimo("nn_distritos")      # None hasta que existan los distritos adicionales
     wa_sugerencia = _wa_url(PSP_WHATSAPP,
         "Hola, quiero sugerir una herramienta para el Club de Contadores.")
     desglose = await db.nn_desglose(s.get("ubigeo") or "")
@@ -953,7 +959,8 @@ async def mi_distrito(request: Request, t: str = ""):
         "request": request, "sub": s, "token": t,
         "distrito": distrito_disp, "nombre_comercial": s.get("nombre_comercial"),
         "meses": _negocios_por_mes(negocios), "total_neg": len(negocios), "desglose": desglose,
-        "wa_otro": wa_otro, "wa_sugerencia": wa_sugerencia})
+        "wa_sugerencia": wa_sugerencia, "planes": resumen["planes"], "mas_distritos": mas_distritos,
+        "url_planes": url_portal(request), "url_mas_distritos": url_portal(request, mas_distritos["codigo"]) if mas_distritos else ""})
 
 
 @app.get("/mi-distrito/descargar")

@@ -1,8 +1,12 @@
 """Landing de VENTA del Conversor SIRE (contadores.perusistemas.pro/sire-club). La herramienta sigue
-en /sire; esta es la pagina que venden los videos y lleva a la suscripcion del Club (Pro / Premium).
+en /sire; esta es la pagina que venden los videos y lleva a los planes del Club.
 
-Todo lo que Duilio cambia seguido vive en app/contenido/sire-club.json (testimonios, FAQ, planes,
-numeros, destino de los botones, la pieza de demo): se agrega sin tocar codigo. Se relee al cambiar
+PLANES, PRECIOS Y HERRAMIENTAS salen de la base (app/planes.py), igual que en el portal: aqui se
+muestran los planes de pago que traen el Conversor, con lo que cada uno incluye HOY. Los botones
+llevan al portal, en la pestana del plan.
+
+Lo demas que Duilio cambia seguido vive en app/contenido/sire-club.json (testimonios, FAQ,
+numeros, la pieza de demo): se agrega sin tocar codigo. Se relee al cambiar
 el archivo; si queda mal escrito, se sigue usando la ultima version buena.
 
 Numeros (marquesina y barra de cupos): se muestra el MAYOR entre el valor del archivo (la lista que
@@ -10,26 +14,25 @@ ya existe fuera del sistema) y el conteo real de contadores inscritos en el Club
 no contar dos veces a quien estaba en la lista y luego se inscribio. Nada crece ni baja solo: la
 barra solo avanza cuando hay inscritos reales.
 
-Botones: todos pasan por destino_cta(). Hoy abren WhatsApp con el mensaje del plan; para PagoOK basta
-cambiar cta.destino a "pago" y poner cta.pago_url en el archivo.
+Botones: todos pasan por destino_cta(): el portal del Club, en el plan pedido (o en el primer plan
+que trae el Conversor).
 """
 from __future__ import annotations
 
 import json
 import time
 from pathlib import Path
-from urllib.parse import quote
-
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from . import club
+from . import club, planes
+from .club_herramientas import ICONOS
 
 router = APIRouter()
 RUTA = "/sire-club"
 CONTENIDO = Path(__file__).resolve().parent / "contenido" / "sire-club.json"
-BASE = {"numeros": {"lista": 0, "tope": 300, "ciudades": []}, "cta": {"destino": "whatsapp", "mensajes": {}},
-        "demo": {}, "calculadora": {"minutos_con_herramienta": 5}, "caja": [], "planes": [], "testimonios": [], "faq": []}
+BASE = {"numeros": {"lista": 0, "tope": 300, "ciudades": []},
+        "demo": {}, "calculadora": {"minutos_con_herramienta": 5}, "testimonios": [], "faq": []}
 _cache: dict = {"mtime": None, "datos": BASE}
 _conteo: dict = {"en": 0.0, "datos": None}
 CONTEO_SEG = 300
@@ -47,13 +50,19 @@ def contenido() -> dict:
     return _cache["datos"]
 
 
-def destino_cta(plan: str, c: dict | None = None) -> str:
-    """La UNICA URL de destino de los botones (plan: club, pro o premium)."""
-    cta = (c or contenido())["cta"]
-    if cta.get("destino") == "pago" and cta.get("pago_url"):
-        return cta["pago_url"].replace("{plan}", quote(plan))
-    msg = (cta.get("mensajes") or {}).get(plan) or (cta.get("mensajes") or {}).get("club") or ""
-    return f"https://wa.me/51{club.PSP_WHATSAPP}" + (f"?text={quote(msg)}" if msg else "")
+def destino_cta(request: Request, plan: str, planes_venta: list[dict]) -> str:
+    """La UNICA URL de destino de los botones: el portal del Club en la pestana de ese plan. Un plan
+    que no esta en venta (o "club", el boton general) lleva al primero que trae el Conversor."""
+    codigos = [p["codigo"] for p in planes_venta]
+    return club.url_portal(request, plan if plan in codigos else (codigos[0] if codigos else ""))
+
+
+async def planes_venta() -> tuple[list[dict], str]:
+    """Planes de pago que traen el Conversor, con lo que incluyen hoy, y la franja de oferta vigente."""
+    portal = planes.armar_portal(await planes.cargar(), ICONOS, nn_url="", con_sesion=True, entrar="",
+                                 cta_entrar="", registro="")
+    return ([p for p in portal["planes"] if p["de_pago"] and any(t["herramienta"] == "sire" for t in p["tarjetas"])],
+            portal["oferta"])
 
 
 async def _inscritos(prefijos: list[str]) -> dict | None:
@@ -101,8 +110,10 @@ async def pagina(request: Request):
     if club._host(request) == club.CLUB_HOST:        # su casa es contadores.perusistemas.pro
         return RedirectResponse(f"https://{club.CONTADORES_HOST}{RUTA}", status_code=301)
     c = contenido()
+    venta, oferta = await planes_venta()
     resp = club.templates.TemplateResponse(request, "club/sire_venta.html", {
-        "c": c, "num": await numeros(c), "cta": lambda plan: destino_cta(plan, c),
+        "c": c, "num": await numeros(c), "cta": lambda plan: destino_cta(request, plan, venta),
+        "planes": venta, "oferta": oferta, "desde": venta[0]["precio"] if venta else "",
         "anpd_url": club.ANPD_REGISTRO_URL, "foto": club.FOTO_GARANTE})
     resp.headers["Content-Security-Policy"] = _csp(c.get("demo") or {})
     resp.headers["Cache-Control"] = "no-cache"

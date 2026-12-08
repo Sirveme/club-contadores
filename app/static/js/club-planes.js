@@ -28,7 +28,7 @@
     mostrar(id, true);
   }
 
-  mostrar(desdeHash(), false);
+  mostrar(desdeHash() || portal.dataset.inicial, false);   // sin # en la URL: el plan del socio, o el primero
   if (desdeHash()) window.scrollTo({ top: 0 });
 
   document.addEventListener("click", e => {
@@ -44,5 +44,5 @@
     ir(n);
     document.getElementById("tab-" + n).focus();
   });
-  window.addEventListener("hashchange", () => mostrar(desdeHash(), false));
+  window.addEventListener("hashchange", () => mostrar(desdeHash() || portal.dataset.inicial, false));
 })();

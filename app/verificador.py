@@ -134,6 +134,11 @@ def _cerrado():
     return JSONResponse({"ok": False, "error": "El Verificador estará disponible muy pronto."}, status_code=403)
 
 
+async def _puede_lista(request: Request) -> bool:
+    from . import identidad, suscripciones
+    return await suscripciones.puede(await identidad.persona_actual(request), "verificador")
+
+
 @router.post("/api/verificador")
 async def api_verificar(payload: dict, request: Request):
     if not ABIERTO:
@@ -147,6 +152,14 @@ async def api_verificar(payload: dict, request: Request):
         return JSONResponse({"ok": False, "accion": "entrar",
                              "error": "Para verificar una lista, entra a tu cuenta. Un RUC suelto no la necesita."},
                             status_code=401)
+    # Verificar una LISTA es la herramienta del plan (el "Verificador masivo"); un RUC suelto no pide plan.
+    if len(rucs) > 1 and not await _puede_lista(request):
+        from . import suscripciones
+        plan = await suscripciones.plan_minimo("verificador") or {}
+        return JSONResponse({"ok": False, "accion": "plan", "url": club.url_portal(request, plan.get("codigo", "")),
+                             "boton": plan.get("boton", ""),
+                             "error": f"Verificar una lista de RUC es parte del plan {plan.get('nombre', '')}. "
+                                      "Un RUC suelto lo puedes verificar sin plan."}, status_code=402)
     recortados = rucs[MAX_TANDA:]
     rucs = rucs[:MAX_TANDA]
     ip = club._client_ip(request)
@@ -194,8 +207,12 @@ async def pagina(request: Request):
         cat = await _catalogo(conn)
     maestra = next((c for c in cat if c["codigo"] == "padron_reducido"), None)
     ssco = next((c for c in cat if c["codigo"] == "ssco"), None)
+    from . import suscripciones
+    plan_lista = None if await _puede_lista(request) else await suscripciones.plan_minimo("verificador")
     return club.templates.TemplateResponse(request, "club/verificador.html", {
-        **ctx, "tope": MAX_TANDA, "datos_al": _fecha(maestra["corte"]) if maestra else None,
+        **ctx, "tope": MAX_TANDA, "plan_lista": plan_lista,
+        "url_plan": club.url_portal(request, plan_lista["codigo"]) if plan_lista else "",
+        "datos_al": _fecha(maestra["corte"]) if maestra else None,
         "ssco_al": _fecha(ssco["corte"]) if ssco else None})
 
 

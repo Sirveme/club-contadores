@@ -167,7 +167,12 @@
       d = await r.json();
     } catch (x) { d = { error: "No pudimos conectar. Revisa tu internet e intenta de nuevo." }; }
     $("bVer").disabled = false; $("estadoTxt").textContent = "Listo";
-    if (!r || !r.ok || !d.ok) { msg("vMsg", esc(d.error || "No pudimos verificar."), "err"); return; }
+    if (!r || !r.ok || !d.ok) {
+      // La lista es del plan: el mensaje lleva el enlace para activarlo (solo rutas de este sitio o https).
+      const enlace = d.accion === "plan" && /^(\/(?!\/)|https:\/\/)/.test(d.url || "") && d.boton
+        ? ` <a href="${esc(d.url)}">${esc(d.boton)} →</a>` : "";
+      msg("vMsg", esc(d.error || "No pudimos verificar.") + enlace, d.accion === "plan" ? "info" : "err"); return;
+    }
     datos = d; filtro = "todos"; orden = { col: "semaforo", asc: true };
     document.querySelectorAll(".ver-filtros button[data-f]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.f === "todos")));
     $("buscar").value = "";

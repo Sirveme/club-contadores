@@ -1,18 +1,18 @@
 <!doctype html>
-{# Landing de VENTA del Conversor SIRE. Los textos que cambian seguido (testimonios, FAQ, planes,
-   numeros, destino de los botones, demo) vienen de app/contenido/sire-club.json: ver app/sire_venta.py. #}
+{# Landing de VENTA del Conversor SIRE. Planes, precios y herramientas salen de la base (app/planes.py).
+   Testimonios, FAQ, numeros y demo vienen de app/contenido/sire-club.json: ver app/sire_venta.py. #}
 <html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>El SIRE, resuelto · Club de Contadores Modernos</title>
-<meta name="description" content="Convierte, revisa y corrige el SIRE de Compras en un solo lugar: TXT a Excel legible, errores marcados con el porqué y el TXT de reemplazo listo. Desde S/ 15 al mes.">
+<meta name="description" content="Convierte, revisa y corrige el SIRE de Compras en un solo lugar: TXT a Excel legible, errores marcados con el porqué y el TXT de reemplazo listo.{% if desde %} Desde S/ {{ desde }} al mes.{% endif %}">
 <meta property="og:title" content="El SIRE, resuelto. En minutos, no en horas.">
-<meta property="og:description" content="Conversor SIRE + toda la caja de herramientas del Club de Contadores Modernos. Desde S/ 15 al mes.">
+<meta property="og:description" content="Conversor SIRE + las herramientas del Club de Contadores.{% if desde %} Desde S/ {{ desde }} al mes.{% endif %}">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#0a0e14">
 <link rel="stylesheet" href="/static/fonts/venta/venta.css?v=1">
-<link rel="stylesheet" href="/static/css/sire-venta.css?v=1">
+<link rel="stylesheet" href="/static/css/sire-venta.css?v=2">
 </head>
 <body>
 
@@ -35,7 +35,7 @@
         <i style="width: {{ num.pct }}%"></i>
         <b>{{ num.total }} de {{ num.tope }} · quedan {{ num.quedan }} cupos</b>
       </div>
-      <div class="cupos-sub">Entra ahora al precio de fundador, antes de que se llene.</div>
+      {% if oferta %}<div class="cupos-sub">{{ oferta }}</div>{% endif %}
     {% endif %}
   </section>
 
@@ -49,7 +49,7 @@
       <span><span class="c">✓</span> Corriges y vuelves a TXT</span>
       <span><span class="c">✓</span> Valida con las reglas de SUNAT</span>
     </div>
-    <div class="cta-wrap" id="ctaHero"><a class="cta-btn" href="{{ cta('club') }}" target="_blank" rel="noopener">Quiero simplificar mi trabajo contable →</a></div>
+    <div class="cta-wrap" id="ctaHero"><a class="cta-btn" href="{{ cta('club') }}">Quiero simplificar mi trabajo contable →</a></div>
 
     {# DEMO: la pieza de Duilio. Se cambia en "demo" de app/contenido/sire-club.json (imagen, video o youtube). #}
     {% set d = c.demo or {} %}
@@ -90,7 +90,6 @@
           <li>Los errores salen marcados, con el porqué</li>
           <li>Corriges en la misma pantalla</li>
           <li>Descargas el TXT listo, con el formato correcto</li>
-          <li>Y pronto, ver si un proveedor es riesgoso</li>
         </ul>
       </div>
     </div>
@@ -111,14 +110,16 @@
     </div>
   </section>
 
-  <!-- 4. CAJA DE HERRAMIENTAS -->
+  {# 4 y 5: solo si la base ya tiene los planes. Todo lo que se lista aqui funciona hoy. #}
+  {% if planes %}
+  <!-- 4. CAJA DE HERRAMIENTAS: lo que trae el primer plan con el Conversor -->
   <section>
     <div class="stack">
       <div class="eyebrow">No pagas solo por un conversor</div>
-      <h2>Te llevas la caja de herramientas de tu estudio</h2>
-      <p class="lead">El Conversor SIRE entra al Club de Contadores Modernos. Cualquiera de estas herramientas, por sí sola, ya vale lo que pagas por todas juntas:</p>
+      <h2>Te llevas las herramientas del Club</h2>
+      <p class="lead">El Conversor SIRE viene en el plan de S/ {{ planes[0].precio }} al mes del Club de Contadores, junto con todo esto:</p>
       <div class="lista">
-        {% for h in c.caja %}<div class="item"><span class="ch">✓</span><span><b>{{ h.nombre }}</b>{% if h.detalle %} — {{ h.detalle }}{% endif %}</span></div>
+        {% for h in planes[0].tarjetas %}<div class="item"><span class="ch">✓</span><span><b>{{ h.titulo }}</b> — {{ h.beneficio }}</span></div>
         {% endfor %}
       </div>
     </div>
@@ -127,21 +128,20 @@
   <!-- 5. PLANES -->
   <section id="planes">
     <h2 class="sec">Elige tu plan</h2>
-    <p class="sec-sub">El precio anual = pagas 10 meses, llevas 12.</p>
+    <p class="sec-sub">Cada plan incluye todo lo del anterior.</p>
     <div class="planes">
-      {% for p in c.planes %}
-      <div class="plan {{ 'pop' if p.destacado else 'alt' }}">
-        {% if p.destacado %}<div class="badge">{{ p.destacado }}</div>{% endif %}
-        <h3>{{ p.nombre }}</h3>
-        <div class="para">{{ p.para }}</div>
-        <div class="precio">S/ {{ p.mes }} <small>/ mes</small></div>
-        <div class="anual">o S/ {{ p.anio }} al año{% if p.ahorro %} (ahorras S/ {{ p.ahorro }}){% endif %}</div>
-        <ul>{% for i in p.incluye %}<li>{{ i }}</li>{% endfor %}</ul>
-        <a class="cta-btn" href="{{ cta(p.id) }}" target="_blank" rel="noopener">{{ p.boton }}</a>
+      {% for p in planes %}
+      <div class="plan {{ 'pop' if loop.first else 'alt' }}">
+        <h3>{{ p.para_que or p.nombre }}</h3>
+        <div class="para">{{ p.linea }}</div>
+        <div class="precio">S/ {{ p.precio }} <small>/ mes</small></div>
+        <ul>{% for t in p.tarjetas %}<li>{{ t.titulo }}</li>{% endfor %}</ul>
+        <a class="cta-btn" href="{{ cta(p.codigo) }}">{{ p.boton }} →</a>
       </div>
       {% endfor %}
     </div>
   </section>
+  {% endif %}
 
   <!-- 6. TESTIMONIOS (app/contenido/sire-club.json → "testimonios") -->
   {% if c.testimonios %}
@@ -187,7 +187,7 @@
     <div class="final">
       <h2>Reduce tu tiempo frente a la computadora</h2>
       <p>Además atiende mejor y atrae más clientes. Sé de los primeros contadores modernos del Perú.</p>
-      <div class="cta-wrap"><a class="cta-btn" href="{{ cta('club') }}" target="_blank" rel="noopener">Únete al Club de Contadores Modernos →</a></div>
+      <div class="cta-wrap"><a class="cta-btn" href="{{ cta('club') }}">Únete al Club de Contadores Modernos →</a></div>
     </div>
   </section>
 
@@ -197,8 +197,8 @@
 
 <!-- barra CTA fija: aparece al pasar el botón del inicio -->
 <div class="sticky oculta" id="sticky">
-  <div class="p"><span class="largo">Conversor SIRE + toda la caja de herramientas </span><small><span class="largo">· </span><span class="corto">Todo el Club </span>desde S/ {{ (c.planes | map(attribute='mes') | min) if c.planes else 15 }}/mes</small></div>
-  <a class="cta-btn" href="{{ cta('club') }}" target="_blank" rel="noopener">Únete ahora →</a>
+  <div class="p"><span class="largo">Conversor SIRE + las herramientas del Club </span>{% if desde %}<small><span class="largo">· </span><span class="corto">El Club </span>desde S/ {{ desde }}/mes</small>{% endif %}</div>
+  <a class="cta-btn" href="{{ cta('club') }}">Únete ahora →</a>
 </div>
 
 <script src="/static/js/sire-venta.js?v=1" defer></script>

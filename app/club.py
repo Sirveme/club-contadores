@@ -64,6 +64,13 @@ def url_club(request: Request) -> str:
     return f"https://{CLUB_HOST}" if _host(request) == CONTADORES_HOST else ""
 
 
+def url_portal(request: Request, plan: str = "") -> str:
+    """El portal de planes (home del Club), opcionalmente en la pestana de un plan. Absoluta desde
+    contadores.perusistemas.pro; relativa en el propio Club."""
+    base = url_club(request)
+    return (f"{base}/" if base else inicio(request)) + (f"#plan-{plan}" if plan else "")
+
+
 def url_entrar(sig: str = "", para: str = "") -> str:
     """La puerta vigente: el ingreso con DNI (hub) o, si se cerro, la vieja de RUC + correo."""
     from urllib.parse import urlencode
@@ -319,7 +326,7 @@ def _con_cookie(resp, request: Request, token: str):
 # URLs viejas (/club/tablero, /club/igv, /club/directorio, ...) -> 301 a las nuevas.
 RUTAS_CLUB = ("/entrar", "/igv", "/directorio", "/c", "/perfil", "/empresario", "/salir",
               "/registro", "/ingresar", "/cambiar-clave", "/activar", "/privacidad", "/verificador",
-              "/a-donde", "/lado", "/extension")
+              "/a-donde", "/lado", "/extension", "/mi-plan")
 
 
 def ruta_nueva(path: str, home: str) -> str | None:
@@ -573,8 +580,11 @@ async def club_tablero(request: Request, t: str = ""):
     else:
         nn_url = entrar
         nn = await _nn_resumen(None)            # todo el Peru
+    from . import suscripciones
+    mi_plan = await suscripciones.plan_de(s["persona_id"]) if s and s.get("persona_id") else None
     portal = planes_mod.armar_portal(await planes_mod.cargar(), ICONOS, nn_url=nn_url, con_sesion=bool(s),
-                                     entrar=entrar, cta_entrar=como_entrar(), registro=_url_registro(home))
+                                     entrar=entrar, cta_entrar=como_entrar(), registro=_url_registro(home),
+                                     mi_plan=mi_plan)
     cifra = portal["textos"]["cifra"].format(
         n=f"{nn['total']:,}", lugar=s["distrito"] if s and s.get("distrito") else "el Perú", mes=nn["mes_dato"]) if nn else ""
     ubic = ""
@@ -584,9 +594,61 @@ async def club_tablero(request: Request, t: str = ""):
     return templates.TemplateResponse(request, "club/tablero.html", {
         "s": s, "p": p, "inicio": home, "entrar": entrar,
         "nombre": (s.get("nombre_saludo") or nombre_saludo(s["ruc"] or "", s["razon_social"], s["nombre_comercial"])) if s else None,
-        "ubic": ubic, "portal": portal, "cifra": cifra, "nn_url": nn_url,
+        "ubic": ubic, "portal": portal, "cifra": cifra, "nn_url": nn_url, "mi_plan": mi_plan,
         "foto": FOTO_PORTAL.exists(), "contadores_distrito": contadores_distrito,
         "por_activar": await _por_activar(s, request)})
+
+
+async def muro_de_plan(request: Request, herramienta: str, s: dict | None, status_code: int = 200):
+    """La pagina que ve quien abre una herramienta que su plan no incluye: que es, en que plan
+    viene y el boton para activarlo. Todo sale de la base (planes y precios)."""
+    from . import suscripciones
+    datos = await planes_mod.cargar()
+    minimo = await suscripciones.plan_minimo(herramienta)
+    portal = planes_mod.armar_portal(datos, ICONOS, nn_url="", con_sesion=bool(s), entrar="", cta_entrar="",
+                                     registro="")
+    plan = next((p for p in portal["planes"] if minimo and p["codigo"] == minimo["codigo"]), None)
+    tarjeta = next((t for t in (plan or {}).get("tarjetas", []) if t["herramienta"] == herramienta), None)
+    mi_plan = await suscripciones.plan_de(s["persona_id"]) if s and s.get("persona_id") else None
+    sig = request.url.path
+    return templates.TemplateResponse(request, "club/plan_requerido.html", {
+        "s": s, "inicio": inicio(request), "plan": plan, "tarjeta": tarjeta, "mi_plan": mi_plan, "tx": portal["textos"],
+        "url_plan": url_portal(request, plan["codigo"]) if plan else url_portal(request),
+        "url_ingresar": f"{url_club(request)}{url_entrar(sig)}", "entrar_sig": sig},
+        status_code=status_code, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/mi-plan", response_class=HTMLResponse)
+async def club_mi_plan(request: Request):
+    """Mi plan: cual tengo, hasta cuando, a que precio renuevo y que incluye."""
+    from . import suscripciones
+    s = await socio_actual(request)
+    if not s:
+        return RedirectResponse(url_entrar("/mi-plan"), status_code=303)
+    datos = await planes_mod.cargar()
+    mi_plan = await suscripciones.plan_de(s.get("persona_id"))
+    portal = planes_mod.armar_portal(datos, ICONOS, nn_url="", con_sesion=True, entrar="", cta_entrar="",
+                                     registro="", mi_plan=mi_plan)
+    plan = next((p for p in portal["planes"] if p["codigo"] == mi_plan["codigo"]), None)
+    siguiente = next((p for p in portal["planes"] if p["de_pago"] and plan and p["orden"] > plan["orden"]), None)
+    historial, buzon = [], None
+    if s.get("persona_id") and await suscripciones.hay_tablas():
+        nombres = {p["codigo"]: p["nombre"] for p in portal["planes"]}
+        for f in await suscripciones.filas_de(s["persona_id"]):
+            historial.append({"plan": nombres.get(f["plan_codigo"], f["plan_codigo"]),
+                              "inicio": suscripciones.fecha_larga(f["inicio"]), "vence": suscripciones.fecha_larga(f["vence"])})
+        ctx = await suscripciones._contexto()
+        del_plan = suscripciones.clientes_buzon(ctx, mi_plan["codigo"]) if mi_plan["estado"] != "sin_plan" else 0
+        if del_plan:
+            activos = await _pool().fetchval("SELECT clientes FROM club_buzon WHERE persona_id = $1::uuid", s["persona_id"]) or 0
+            buzon = {"plan": del_plan, "activos": activos}
+    tx = portal["textos"]
+    renovar_url = suscripciones.enlace_whatsapp(datos["config"].get("whatsapp_club"),
+                                                tx["wa_renovar"].format(plan=mi_plan["nombre"]))
+    return templates.TemplateResponse(request, "club/mi_plan.html", {
+        "s": s, "inicio": inicio(request), "mi_plan": mi_plan, "plan": plan, "siguiente": siguiente,
+        "renovar_url": renovar_url,
+        "historial": historial, "buzon": buzon, "tx": portal["textos"]}, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/perfil")

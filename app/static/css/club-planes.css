@@ -134,3 +134,32 @@ body:has(.portal.js) .app { padding-bottom: calc(var(--rail-h) + 6.4em); }
 
 .portal .perfil { margin-top: .5em; }
 @media (prefers-reduced-motion: reduce) { .cta-plan a, html:has(.portal) { transition: none; } }
+
+/* --- Mi plan en el portal: a la vista siempre; se vuelve aviso cuando faltan pocos dias o ya vencio --- */
+.mi-plan-aviso { --pl: var(--accent); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1em .8em; align-items: center;
+  padding: .6em .85em; border-radius: .6em; text-decoration: none; background: var(--cell);
+  border: 1px solid color-mix(in srgb, var(--pl) 45%, var(--grid)); border-left: 3px solid var(--pl); }
+.mi-plan-aviso.pl-p5 { --pl: var(--pl-p5); } .mi-plan-aviso.pl-p15 { --pl: var(--pl-p15); } .mi-plan-aviso.pl-p55 { --pl: var(--pl-p55); }
+.mi-plan-aviso b { font-weight: 700; }
+.mi-plan-aviso span { grid-column: 1; color: var(--muted); font-size: .93em; line-height: 1.35; }
+.mi-plan-aviso i { grid-column: 2; grid-row: 1 / span 2; font-style: normal; font-weight: 700; color: var(--pl); white-space: nowrap; }
+.mi-plan-aviso.por_vencer, .mi-plan-aviso.gracia { border-color: var(--warn); border-left-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, var(--cell)); }
+.mi-plan-aviso.por_vencer span, .mi-plan-aviso.gracia span { color: var(--fg); }
+.mi-plan-aviso.por_vencer i, .mi-plan-aviso.gracia i { color: var(--bg); background: var(--warn); padding: .45em .8em; border-radius: .5em; }
+@media (max-width: 420px) { .mi-plan-aviso.por_vencer, .mi-plan-aviso.gracia { grid-template-columns: minmax(0, 1fr); }
+  .mi-plan-aviso.por_vencer i, .mi-plan-aviso.gracia i { grid-column: 1; grid-row: auto; justify-self: start; margin-top: .4em; } }
+
+/* --- Pagina del plan que hace falta (muro) y Mi plan: mismas piezas que el portal --- */
+.plan-cab .antetitulo { margin: 0 0 .3em; font: 600 .82em var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--pl); }
+.plan-cab h1 { margin: 0; font: 900 2.3em/1 var(--pl-display); font-stretch: 80%; text-wrap: balance; }
+.mi-plan .plan-cab h1 { color: var(--pl); font-size: 2.9em; }
+.plan h3.incluye span { border-bottom: 1px dotted var(--faint); }
+.muro-nota { margin: 0; padding: .55em .8em; border-radius: .5em; background: var(--cell); border: 1px solid var(--grid); color: var(--muted); font-size: .95em; line-height: 1.4; }
+.estado-plan { margin: .3em 0 0; font-size: 1.15em; font-weight: 600; }
+.estado-plan.gracia { color: var(--warn); }
+.muro-enlaces { margin: .4em 0 0; display: flex; flex-wrap: wrap; gap: .5em 1.4em; font-size: .97em; }
+.muro-enlaces a { color: var(--muted); text-underline-offset: 3px; }
+.periodos { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; background: var(--grid); border: 1px solid var(--grid); border-radius: .5em; overflow: hidden; }
+.periodos li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2em 1em; padding: .55em .8em; background: var(--cell); }
+.periodos span { color: var(--muted); font: 500 .9em var(--mono); }

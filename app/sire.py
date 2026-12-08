@@ -6,7 +6,10 @@ navegador conectarse a otro dominio. Estructura y reglas: app/static/sire/sire-s
 
   SIRE_ABIERTO=1   sin esto, "muy pronto" (el admin la ve igual, para probarla)
 
-Capacidades: "convertir" es gratis y sin cuenta. "riesgo" (cruce del proveedor, requiere cuenta) y
+Acceso: lo decide suscripciones.puede(persona, "sire"). Con club_config.acceso_por_plan = 0 sigue
+abierto a todos; con 1, quien no tiene el plan ve la pagina del plan en vez de la herramienta.
+
+Capacidades: "convertir" no pide nada mas que el acceso de arriba. "riesgo" (cruce del proveedor, requiere cuenta) y
 "servidor" (modo servidor) quedan listas para gatearse por suscripcion; en esta fase estan apagadas.
 
 Actividad del generador (POST /api/sire/actividad): lo UNICO que sale del navegador es el RUC del
@@ -110,6 +113,9 @@ async def _marcas(ruc: str) -> tuple[list[dict], str | None]:
 async def api_actividad(payload: dict, request: Request):
     if not ABIERTO and not await identidad.es_admin(request):
         return JSONResponse({"ok": False, "error": "El Conversor SIRE estará disponible muy pronto."}, status_code=403)
+    from . import suscripciones
+    if not await suscripciones.puede(await identidad.persona_actual(request), "sire"):
+        return JSONResponse({"ok": False, "error": "El Conversor SIRE es parte de un plan del Club."}, status_code=402)
     ruc = str(payload.get("ruc") or "").strip()
     if not identidad.ruc_valido(ruc):
         return JSONResponse({"ok": False, "error": "RUC no válido."}, status_code=422)
@@ -143,6 +149,9 @@ async def pagina(request: Request):
     if not ABIERTO and not await identidad.es_admin(request):
         return club.templates.TemplateResponse(request, "club/pronto.html", {
             "s": s, "inicio": club.inicio(request), "que": "El Conversor SIRE", "sig": "", "psp_whatsapp": club.PSP_WHATSAPP})
+    from . import suscripciones
+    if not await suscripciones.puede(await identidad.persona_actual(request), "sire"):
+        return await club.muro_de_plan(request, "sire", s)
     resp = club.templates.TemplateResponse(request, "club/sire.html", {
         "s": s, "inicio": club.inicio(request), "capacidades": capacidades(s)})
     resp.headers["Content-Security-Policy"] = CSP

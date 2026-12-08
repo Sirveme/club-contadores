@@ -10,12 +10,14 @@
 
   <section class="panel ver-entrada" aria-label="Verificar RUC" style="--lv: var(--lv-gratis)">
     <header class="panel-cab"><b style="color:var(--lv-gratis)">Verificador de RUC</b>
-      <span>Gratis · sin cuenta · hasta {{ tope }} RUC por vez{% if datos_al %} · datos al {{ datos_al }}{% endif %}</span></header>
+      <span>{% if plan_lista %}Un RUC suelto: sin plan{% else %}Hasta {{ tope }} RUC por vez{% endif %}{% if datos_al %} · datos al {{ datos_al }}{% endif %}</span></header>
     <form class="panel-cuerpo" id="fVer" novalidate>
       <div class="campo"><label for="rucs">Uno o varios RUC</label>
         <textarea id="rucs" rows="4" spellcheck="false" autocomplete="off"
           placeholder="Pega aquí tus RUC: uno por línea, separados por comas o copiados de una columna de Excel"></textarea>
-        <small>Encontramos los RUC aunque vengan mezclados con otro texto. Repetidos se cuentan una vez.</small></div>
+        <small>Encontramos los RUC aunque vengan mezclados con otro texto. Repetidos se cuentan una vez.</small>
+        {% if plan_lista %}<small class="ver-plan">Verificar una lista de hasta {{ tope }} RUC es parte del plan {{ plan_lista.nombre }}.
+          <a href="{{ url_plan }}">{{ plan_lista.boton }} →</a></small>{% endif %}</div>
       <div class="ver-acciones">
         <button class="btn-ver" type="submit" id="bVer">Verificar →</button>
         <span class="ver-cuenta" id="cuenta" aria-live="polite"></span>
@@ -56,5 +58,5 @@
 {% endblock %}
 {% block estado %}<span id="estadoTxt">Listo</span>{% endblock %}
 {% block scripts %}
-<script src="/static/js/club-verificador.js?v=5" defer></script>
+<script src="/static/js/club-verificador.js?v=6" defer></script>
 {% endblock %}

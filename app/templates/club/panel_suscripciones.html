@@ -1,0 +1,227 @@
+{% extends "club/base.html" %}
+{% set hoja = "panel_suscripciones" %}
+{% block titulo %}Suscripciones · Panel{% endblock %}
+{% macro d(f) %}{{ f.strftime("%d/%m/%Y") if f else "—" }}{% endmacro %}
+{% macro abrir(x) %}<a href="/panel/suscripciones?dni={{ x.dni }}">Abrir →</a>{% endmacro %}
+{% block contenido %}
+  <section class="fx" aria-label="Fórmula">
+    <div class="ref">A1</div>
+    <div class="f">fx</div>
+    <div class="val"><span class="q">=</span>SUSCRIPCIONES(DNI; plan; vence)</div>
+  </section>
+
+  {% if aviso %}<div class="msg info">{{ aviso }}</div>{% endif %}
+  {% if error %}<div class="msg err">{{ error }}</div>{% endif %}
+
+  {% if not listo %}
+  <section class="panel"><header class="panel-cab"><b style="color:var(--warn)">Faltan las tablas</b></header>
+    <div class="panel-cuerpo"><p style="margin:0">Corre en PGAdmin, en este orden, <span class="mono">sql/alter_v18_planes.sql</span>
+      y <span class="mono">sql/alter_v19_suscripciones.sql</span>. Después recarga esta página.</p></div></section>
+  {% else %}
+
+  <section class="panel" aria-label="Buscar" style="margin-bottom:12px">
+    <header class="panel-cab"><b>Buscar por DNI</b>
+      <span>Control de acceso por plan:
+        <b style="color:var(--{{ 'lv-gratis' if t.control else 'warn' }})">{{ "encendido" if t.control else "apagado" }}</b>
+        (<span class="mono">club_config.acceso_por_plan</span>) · gracia {{ t.gracia_dias }} días
+        {% if t.oferta_hasta %}· precio congelado para quien entre hasta el {{ d(t.oferta_hasta) }}{% endif %}</span></header>
+    <form class="panel-cuerpo" method="get" action="/panel/suscripciones">
+      <div class="ver-acciones">
+        <div class="campo"><label for="dni">DNI del socio</label>
+          <input id="dni" name="dni" inputmode="numeric" maxlength="8" required pattern="[0-9]{8}" value="{{ buscado or '' }}" autocomplete="off"></div>
+        <div><button class="btn-ver" type="submit">Buscar →</button></div>
+      </div>
+    </form>
+  </section>
+
+  {% if buscado and not persona %}
+  <div class="msg err">No hay una cuenta con el DNI {{ buscado }}. Para tener un plan, la persona primero crea su cuenta con DNI en
+    <span class="mono">/registro</span>; luego la activas aquí.</div>
+  {% endif %}
+
+  {% if persona %}{% set p = persona %}
+  <section class="panel" aria-label="Socio" style="margin-bottom:12px; --lv: var(--lv-cuenta)">
+    <header class="panel-cab"><b style="color:var(--lv-cuenta)">{{ p.nombre_completo or p.nombres or "Sin nombre" }}</b>
+      <span>DNI <span class="mono">{{ p.dni }}</span>{% if p.correo %} · {{ p.correo }}{% endif %}{% if p.whatsapp %} · WhatsApp <span class="mono">{{ p.whatsapp }}</span>{% endif %}
+        {% for a in p.accesos %} · RUC <span class="mono">{{ a.ruc }}</span> ({{ a.perfil }}{% if a.distrito %}, {{ a.distrito|title }}{% endif %}){% endfor %}
+        {% if p.estado != "activa" %} · <b style="color:var(--warn)">cuenta {{ p.estado }}</b>{% endif %}</span></header>
+    <div class="panel-cuerpo">
+      <p style="margin:0;font-size:1.15em">
+        {% if p.plan.estado == "sin_plan" %}<b>Sin plan</b> (gratis).
+        {% else %}Plan <b>{{ p.plan.nombre }}</b> ·
+          {% if p.plan.estado == "gracia" %}<b style="color:var(--warn)">venció el {{ d(p.plan.vence) }}</b>; en gracia hasta el {{ d(p.plan.gracia_hasta) }}
+          {% else %}vence el <b>{{ d(p.plan.vence) }}</b> (en {{ p.plan.dias }} día{{ "" if p.plan.dias == 1 else "s" }}){% endif %}
+          · renueva a <b>S/ {{ p.plan.precio_renovar_txt }}</b> al mes{% if p.plan.congelado %} (precio congelado){% endif %}.
+        {% endif %}</p>
+
+      {% if p.buzon_plan or p.buzon.clientes %}
+      <form class="ver-acciones" method="post" action="/panel/suscripciones/buzon" style="align-items:end">
+        <input type="hidden" name="dni" value="{{ p.dni }}">
+        <p style="margin:0;flex:1 1 16em">Buzón SUNAT y SUNAFIL: su plan da <b>{{ p.buzon_plan }}</b> cliente(s); activados en alerta.pe: <b>{{ p.buzon.clientes }}</b>
+          {% if p.buzon.actualizado_en %}(anotado el {{ d(p.buzon.actualizado_en) }}){% endif %}.
+          {% if p.buzon_plan > p.buzon.clientes %}<b style="color:var(--warn)">Falta activar.</b>
+          {% elif p.buzon_plan < p.buzon.clientes %}<b style="color:var(--warn)">Toca retirar.</b>{% endif %}</p>
+        <div class="campo"><label for="bz">Clientes activados</label>
+          <input id="bz" name="clientes" inputmode="numeric" maxlength="4" value="{{ p.buzon_plan }}" style="width:6em"></div>
+        <div><button class="btn-ver" type="submit">Anotar buzón</button></div>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Activar o renovar" style="margin-bottom:12px">
+    <header class="panel-cab"><b>Activar o renovar</b><span>Primero verifica el pago; aquí solo se anota. Renovar el mismo plan empieza donde termina el periodo actual.</span></header>
+    <form class="panel-cuerpo" method="post" action="/panel/suscripciones/activar" id="fActivar">
+      <input type="hidden" name="dni" value="{{ p.dni }}">
+      <div class="tabla-wrap"><table class="tabla">
+        <thead><tr><th></th><th>Plan</th><th>Qué sería</th><th>Empieza</th><th>Con 1 mes vence</th><th>Precio al mes</th><th>Buzón</th></tr></thead>
+        <tbody>
+        {% for x in p.propuestas %}
+          <tr><td><input type="radio" name="plan" value="{{ x.plan }}" id="pl-{{ x.plan }}" data-mensual="{{ x.mensual_txt }}"
+                {% if x.plan == p.plan.codigo or (p.plan.estado == "sin_plan" and loop.first) %}checked{% endif %} required></td>
+            <td><label for="pl-{{ x.plan }}"><b>{{ x.nombre }}</b></label></td>
+            <td>{{ {"alta": "Alta", "renovacion": "Renovación", "cambio": "Cambio de plan"}[x.tipo] }}</td>
+            <td class="mono">{{ d(x.inicio) }}</td><td class="mono">{{ d(x.vence) }}</td>
+            <td class="mono">S/ {{ x.mensual_txt }}{% if x.precio_congelado is not none %} <span style="color:var(--lv-gratis)">congelado</span>{% endif %}
+              {% if x.mensual_txt != x.lista_txt %}<span style="color:var(--muted)">(lista S/ {{ x.lista_txt }})</span>{% endif %}</td>
+            <td class="mono">{{ x.buzon or "—" }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      <div class="ver-acciones">
+        <div class="campo"><label for="meses">Meses</label>
+          <input id="meses" name="meses" inputmode="numeric" maxlength="2" value="1" required style="width:5em"></div>
+        <div class="campo"><label for="cobrado">Monto cobrado (S/)</label>
+          <input id="cobrado" name="precio_cobrado" inputmode="decimal" maxlength="9" style="width:8em" placeholder="precio × meses"></div>
+        <div class="campo"><label for="canal">Medio</label>
+          <select id="canal" name="canal" required>{% for c in canales %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select></div>
+        <div class="campo"><label for="pfecha">Fecha del pago</label>
+          <input id="pfecha" name="pagado_fecha" type="date" value="{{ hoy.isoformat() }}" max="{{ hoy.isoformat() }}"></div>
+        <div class="campo"><label for="phora">Hora aprox.</label>
+          <input id="phora" name="pagado_hora" type="time"></div>
+      </div>
+      <div class="ver-acciones">
+        <div class="campo" style="flex:1 1 14em"><label for="pagador">Titular de la billetera</label>
+          <input id="pagador" name="pagador" maxlength="80" autocomplete="off"></div>
+        <div class="campo"><label for="ref">Referencia del pago</label>
+          <input id="ref" name="pagook_pago_id" maxlength="60" autocomplete="off"></div>
+        <div class="campo"><label for="comp">Comprobante</label>
+          <input id="comp" name="comprobante" maxlength="40" placeholder="B001-123" autocomplete="off"></div>
+      </div>
+      <div class="campo"><label for="nota">Nota</label><input id="nota" name="nota" maxlength="300" autocomplete="off"></div>
+      <p class="nota" style="margin:0">El precio congelado se decide con la <b>fecha del pago</b>: si es hasta el último día de la oferta, queda guardado para sus renovaciones. Medio «cortesia» no pide fecha.</p>
+      <div><button class="btn-ver" type="submit">Activar →</button></div>
+    </form>
+  </section>
+
+  <section class="panel" aria-label="Historial" style="margin-bottom:12px">
+    <header class="panel-cab"><b>Historial</b><span>{{ p.historial|length }} periodo(s). Anular no borra: el periodo queda aquí, tachado.</span></header>
+    {% if p.historial %}
+    <div class="tabla-wrap"><table class="tabla">
+      <thead><tr><th>Plan</th><th>Desde</th><th>Hasta</th><th>Meses</th><th>Cobrado</th><th>Congelado</th><th>Pago</th><th>Comprobante</th><th></th></tr></thead>
+      <tbody>
+      {% for f in p.historial %}
+        <tr{% if f.anulado_en %} style="opacity:.55;text-decoration:line-through"{% endif %}>
+          <td><b>{{ f.plan_nombre }}</b>{% if f.al_dia %} <span style="color:var(--lv-gratis)">al día</span>{% endif %}</td>
+          <td class="mono">{{ d(f.inicio) }}</td><td class="mono">{{ d(f.vence) }}</td><td class="mono">{{ f.meses or "—" }}</td>
+          <td class="mono">S/ {{ f.precio_cobrado }}</td><td class="mono">{{ ("S/ " ~ f.precio_congelado) if f.precio_congelado is not none else "—" }}</td>
+          <td>{{ f.canal or "—" }}{% if f.pagado_en %} · <span class="mono">{{ d(f.pagado_en) }}</span>{% endif %}{% if f.pagador %} · {{ f.pagador }}{% endif %}{% if f.nota %}<br><span style="color:var(--muted)">{{ f.nota }}</span>{% endif %}</td>
+          <td class="mono">{{ f.comprobante or "—" }}</td>
+          <td style="text-decoration:none">{% if f.anulado_en %}Anulado el {{ d(f.anulado_en) }}{% if f.anulado_motivo %}: {{ f.anulado_motivo }}{% endif %}
+            {% else %}<form method="post" action="/panel/suscripciones/anular" class="ver-acciones" style="gap:4px"
+                  onsubmit="return confirm('¿Anular este periodo? El socio puede perder el acceso.')">
+              <input type="hidden" name="dni" value="{{ p.dni }}"><input type="hidden" name="id" value="{{ f.id }}">
+              <input name="motivo" maxlength="200" placeholder="Motivo" required style="width:10em" aria-label="Motivo de la anulación">
+              <button class="btn-ver" type="submit">Anular</button></form>{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<div class="panel-cuerpo"><p style="margin:0">Todavía no tiene ningún periodo.</p></div>{% endif %}
+  </section>
+  {% endif %}
+
+  <section class="panel" aria-label="Vencimientos" style="margin-bottom:12px">
+    <header class="panel-cab"><b>Vencen en los próximos {{ t.aviso_dias }} días</b><span>Y los que ya vencieron y siguen en sus {{ t.gracia_dias }} días de gracia. El mensaje de WhatsApp ya va redactado.</span></header>
+    {% if t.por_vencer %}
+    <div class="tabla-wrap"><table class="tabla">
+      <thead><tr><th>Socio</th><th>DNI</th><th>Plan</th><th>Vence</th><th>Días</th><th>Renueva a</th><th></th><th></th></tr></thead>
+      <tbody>
+      {% for x in t.por_vencer %}
+        <tr><td>{{ x.nombre_completo or x.nombre }}</td><td class="mono">{{ x.dni }}</td><td><b>{{ x.nombre_plan or x.nombre }}</b></td>
+          <td class="mono">{{ d(x.vence) }}</td>
+          <td class="mono"{% if x.estado == "gracia" %} style="color:var(--warn)"{% endif %}>{{ x.dias if x.estado == "vigente" else "venció hace " ~ (-x.dias) }}</td>
+          <td class="mono">S/ {{ x.precio_renovar_txt }}{% if x.congelado %} ❄{% endif %}</td>
+          <td>{% if x.wa %}<a href="{{ x.wa }}" target="_blank" rel="noopener">WhatsApp ↗</a>{% else %}sin WhatsApp{% endif %}</td>
+          <td>{{ abrir(x) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<div class="panel-cuerpo"><p style="margin:0">Nadie vence en estos días.</p></div>{% endif %}
+  </section>
+
+  <section class="panel" aria-label="Buzón por activar" style="margin-bottom:12px">
+    <header class="panel-cab"><b{% if t.buzon_activar %} style="color:var(--warn)"{% endif %}>Buzón por activar en alerta.pe</b>
+      <span>Socios cuyo plan trae buzón y aún no lo tienen completo. Actívalo allá y anótalo en la ficha del socio.</span></header>
+    {% if t.buzon_activar %}
+    <div class="tabla-wrap"><table class="tabla">
+      <thead><tr><th>Socio</th><th>DNI</th><th>WhatsApp</th><th>Plan</th><th>Clientes de su plan</th><th>Ya activados</th><th></th></tr></thead>
+      <tbody>
+      {% for x in t.buzon_activar %}
+        <tr><td>{{ x.nombre_completo or x.nombre }}</td><td class="mono">{{ x.dni }}</td><td class="mono">{{ x.whatsapp or "—" }}</td>
+          <td><b>{{ x.nombre_plan }}</b></td><td class="mono"><b>{{ x.buzon_plan }}</b></td><td class="mono">{{ x.buzon_activado }}</td><td>{{ abrir(x) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<div class="panel-cuerpo"><p style="margin:0">No hay buzones pendientes.</p></div>{% endif %}
+    {% if t.buzon_retirar %}
+    <header class="panel-cab"><b>Buzón por retirar</b><span>Su plan venció o bajó y en alerta.pe siguen activos más clientes de los que le tocan.</span></header>
+    <div class="tabla-wrap"><table class="tabla">
+      <thead><tr><th>Socio</th><th>DNI</th><th>Plan actual</th><th>Le tocan</th><th>Activados</th><th></th></tr></thead>
+      <tbody>
+      {% for x in t.buzon_retirar %}
+        <tr><td>{{ x.nombre_completo or x.nombre }}</td><td class="mono">{{ x.dni }}</td><td>{{ x.nombre_plan }}</td>
+          <td class="mono">{{ x.buzon_plan }}</td><td class="mono"><b>{{ x.buzon_activado }}</b></td><td>{{ abrir(x) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% endif %}
+  </section>
+
+  <section class="panel" aria-label="Socios con plan">
+    <header class="panel-cab"><b>Socios con plan</b><span>{{ t.socios|length }} entre vigentes y en gracia.</span></header>
+    {% if t.socios %}
+    <div class="tabla-wrap"><table class="tabla">
+      <thead><tr><th>Socio</th><th>DNI</th><th>Plan</th><th>Estado</th><th>Vence</th><th>Renueva a</th><th></th></tr></thead>
+      <tbody>
+      {% for x in t.socios %}
+        <tr><td>{{ x.nombre_completo or x.nombre }}</td><td class="mono">{{ x.dni }}</td><td><b>{{ x.nombre_plan }}</b></td>
+          <td{% if x.estado == "gracia" %} style="color:var(--warn)"{% endif %}>{{ "al día" if x.estado == "vigente" else "en gracia" }}</td>
+          <td class="mono">{{ d(x.vence) }}</td><td class="mono">S/ {{ x.precio_renovar_txt }}{% if x.congelado %} ❄{% endif %}</td><td>{{ abrir(x) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<div class="panel-cuerpo"><p style="margin:0">Aún no hay socios con plan.</p></div>{% endif %}
+  </section>
+  {% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  // Sugiere el monto: precio mensual del plan elegido x meses (se puede corregir a mano).
+  const f = document.getElementById("fActivar");
+  if (!f) return;
+  const meses = f.querySelector("#meses"), cobrado = f.querySelector("#cobrado");
+  let tocado = false;
+  cobrado.addEventListener("input", () => { tocado = cobrado.value !== ""; });
+  function sugerir() {
+    const plan = f.querySelector('input[name="plan"]:checked');
+    const m = parseInt(meses.value, 10);
+    if (tocado || !plan || !(m >= 1)) return;
+    cobrado.value = (parseFloat(plan.dataset.mensual) * m).toFixed(2);
+  }
+  f.addEventListener("change", sugerir);
+  meses.addEventListener("input", sugerir);
+  sugerir();
+})();
+</script>
+{% endblock %}

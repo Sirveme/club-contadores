@@ -1,0 +1,40 @@
+{% extends "club/base.html" %}
+{% set hoja = "plan" %}
+{# Lo ve quien abre una herramienta que su plan no incluye. Plan, precio y textos salen de la base. #}
+{% block titulo %}{{ tarjeta.titulo if tarjeta else "Planes" }} · Club de Contadores{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=3">
+{% endblock %}
+{% block contenido %}
+<div class="portal muro js" id="hoja">
+  {% if plan and tarjeta %}
+  <section class="plan pl-{{ plan.codigo }}">
+    <header class="plan-cab">
+      <p class="antetitulo">{{ tarjeta.titulo }} {{ tx.muro_es_del_plan.format(plan=plan.nombre) }}</p>
+      <p class="precio"><b>S/ {{ plan.precio }}</b> {{ tx.al_mes }}</p>
+      <h1>{{ plan.titular }}</h1>
+      <p class="linea">{{ tarjeta.beneficio }}</p>
+    </header>
+    {% if mi_plan %}<p class="muro-nota">{{ tx.muro_tu_plan.format(plan=mi_plan.nombre) }}</p>{% endif %}
+    {% set otras = plan.tarjetas|rejectattr("herramienta", "equalto", tarjeta.herramienta)|list %}
+    {% if otras %}
+    <h3 class="incluye"><span>{{ tx.muro_incluye }}</span></h3>
+    <ul class="tarjetas heredadas">
+      {% for it in otras %}
+      <li class="tarjeta"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">{{ it.svg|safe }}</svg>
+        <div class="txt"><h3>{{ it.titulo }}</h3><p class="ben">{{ it.beneficio }}</p></div></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <p class="muro-enlaces">
+      {% if not s %}<a href="{{ url_ingresar }}">{{ tx.muro_ya_tengo }} →</a>{% endif %}
+      <a href="{{ inicio }}">← {{ tx.muro_volver }}</a>
+    </p>
+    <div class="cta-plan"><a href="{{ url_plan }}">{{ plan.boton }}</a></div>
+  </section>
+  {% else %}
+  <section class="plan"><p class="muro-enlaces"><a href="{{ url_plan }}">{{ tx.ver_planes }} →</a></p></section>
+  {% endif %}
+</div>
+{% endblock %}

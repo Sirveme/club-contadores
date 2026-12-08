@@ -1,0 +1,61 @@
+{% extends "club/base.html" %}
+{% set hoja = "mi_plan" %}
+{# Mi plan: cual tengo, hasta cuando, a que precio renuevo y que incluye. Textos: planes.TEXTOS. #}
+{% block titulo %}{{ tx.mi_plan }} · Club de Contadores{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=3">
+{% endblock %}
+{% block contenido %}
+<div class="portal mi-plan{% if mi_plan.estado != 'sin_plan' or siguiente %} js{% endif %}" id="hoja">
+  <section class="plan pl-{{ mi_plan.codigo }}">
+    <header class="plan-cab">
+      <p class="antetitulo">{{ tx.mi_plan }}</p>
+      <h1>{{ mi_plan.nombre }}</h1>
+      {% if mi_plan.estado == "sin_plan" %}
+        <p class="linea">{{ tx.sin_plan }}</p>
+      {% else %}
+        <p class="estado-plan {{ mi_plan.estado }}">
+          {% if mi_plan.aviso == "gracia" %}{{ tx.aviso_gracia.format(plan=mi_plan.nombre, fecha=mi_plan.vence_txt, gracia=mi_plan.gracia_txt) }}
+          {% elif mi_plan.dias == 0 %}{{ tx.aviso_vence_hoy.format(plan=mi_plan.nombre) }}
+          {% else %}{{ tx.vence_el.format(fecha=mi_plan.vence_txt) }}{% endif %}
+        </p>
+        {% if mi_plan.congelado %}<p class="muro-nota">{{ tx.congelado.format(precio=mi_plan.precio_renovar_txt) }}</p>{% endif %}
+      {% endif %}
+    </header>
+
+    {% if buzon %}
+    <p class="muro-nota">{% if buzon.activos >= buzon.plan %}{{ tx.buzon_listo.format(n=buzon.plan) }}{% else %}{{ tx.buzon_pendiente.format(n=buzon.plan) }}{% endif %}</p>
+    {% endif %}
+
+    {% if plan and plan.tarjetas %}
+    <ul class="tarjetas">
+      {% for it in plan.tarjetas %}
+      <li class="tarjeta"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">{{ it.svg|safe }}</svg>
+        <div class="txt"><h3>{{ it.titulo }}</h3><p class="ben">{{ it.beneficio }}</p>
+          {% if it.url %}<p class="acciones"><a class="accion" href="{{ it.url }}"{% if it.externa %} target="_blank" rel="noopener"{% endif %}>{{ it.boton }} <i>{{ "↗" if it.externa else "→" }}</i></a></p>{% endif %}
+        </div></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if historial %}
+    <h3 class="incluye"><span>{{ tx.historial }}</span></h3>
+    <ul class="periodos">
+      {% for h in historial %}<li><b>{{ h.plan }}</b><span>{{ h.inicio }} → {{ h.vence }}</span></li>{% endfor %}
+    </ul>
+    {% endif %}
+
+    <p class="muro-enlaces">
+      {% if siguiente %}<a href="{{ inicio }}#plan-{{ siguiente.codigo }}">{{ tx.subir.format(plan=siguiente.nombre) }} →</a>{% endif %}
+      <a href="{{ inicio }}">← {{ tx.muro_volver }}</a>
+    </p>
+
+    {% if mi_plan.estado != "sin_plan" and renovar_url %}
+    <div class="cta-plan"><a href="{{ renovar_url }}" target="_blank" rel="noopener">{{ tx.renovar.format(precio=mi_plan.precio_renovar_txt) }}</a></div>
+    {% elif siguiente %}
+    <div class="cta-plan"><a href="{{ inicio }}#plan-{{ siguiente.codigo }}">{{ tx.ver_planes }}</a></div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

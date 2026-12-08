@@ -68,6 +68,32 @@ TEXTOS = {
     "ver_video": "Ver video",
     "ver_distrito": "Ver mi distrito",
     "wa_msg": "Hola, quiero el plan {plan} del Club de Contadores.",
+    "wa_renovar": "Hola, quiero renovar mi plan {plan} del Club de Contadores.",
+    # Mi plan y avisos de vencimiento
+    "mi_plan": "Mi plan",
+    "ver_mi_plan": "Ver mi plan",
+    "tu_plan": "Este es tu plan",
+    "ya_incluido": "Ya lo tienes con tu plan",
+    "vence_el": "Vence el {fecha}",
+    "aviso_por_vencer": "Tu plan {plan} vence el {fecha}.",
+    "aviso_vence_hoy": "Tu plan {plan} vence hoy.",
+    "aviso_gracia": "Tu plan {plan} venció el {fecha}. Sigue activo hasta el {gracia}.",
+    "renovar": "Renovar por S/ {precio}",
+    "congelado": "Precio congelado: renuevas a S/ {precio} al mes mientras mantengas tu suscripción.",
+    "sin_plan": "Estás en el plan gratis.",
+    "ver_planes": "Ver los planes",
+    "subir": "Pasar al plan {plan}",
+    "historial": "Tus periodos",
+    "buzon_listo": "Tu buzón está activo para {n} clientes.",
+    "buzon_pendiente": "Tu plan incluye el buzón de {n} clientes. Lo activamos contigo por WhatsApp.",
+    # Pagina del plan que hace falta para una herramienta
+    "muro_es_del_plan": "es parte del plan {plan}",
+    "muro_incluye": "El plan también incluye",
+    "muro_ya_tengo": "Ya tengo este plan: ingresar",
+    "muro_tu_plan": "Tu plan actual: {plan}.",
+    "muro_volver": "Volver al Club",
+    # Verificador: un RUC suelto es libre; la lista es del plan
+    "lista_del_plan": "Un RUC suelto, sin plan. Listas de hasta {tope} RUC: plan {plan}.",
 }
 
 # Respaldo si no hay base o faltan las tablas: solo lo gratuito, sin precios ni oferta.
@@ -192,11 +218,13 @@ def _medio(url: str, extensiones: tuple[str, ...]) -> bool:
 
 
 def armar_portal(datos: dict, iconos: dict, *, nn_url: str, con_sesion: bool, entrar: str,
-                 cta_entrar: str, registro: str, hoy: date | None = None) -> dict:
+                 cta_entrar: str, registro: str, mi_plan: dict | None = None, hoy: date | None = None) -> dict:
     """Lo que pinta club/tablero.html: planes con sus tarjetas, oferta y seccion de lo que viene."""
     cfg = datos["config"]
     hoy = hoy or datetime.now(LIMA).date()
     wa_num = "".join(c for c in (cfg.get("whatsapp_club") or "") if c.isdigit())
+    orden_mio = next((p["orden"] for p in datos["planes"] if mi_plan and mi_plan.get("estado") != "sin_plan"
+                      and p["codigo"] == mi_plan["codigo"]), None)
     planes, previo = [], None
     for p in datos["planes"]:
         lim = limites_de(datos, p["codigo"])
@@ -237,10 +265,15 @@ def armar_portal(datos: dict, iconos: dict, *, nn_url: str, con_sesion: bool, en
             destino = (f"https://wa.me/51{wa_num}?text=" + quote(TEXTOS["wa_msg"].format(plan=nombre))) if len(wa_num) == 9 else ""
         else:
             destino = nn_url if con_sesion else registro
+        boton, mio = fmt(p["boton"]), False
+        # Quien ya tiene plan: en el suyo (y en los que ya incluye) el boton lleva a "Mi plan".
+        if de_pago and orden_mio is not None and p["orden"] <= orden_mio:
+            mio = p["orden"] == orden_mio
+            boton, destino = TEXTOS["tu_plan" if mio else "ya_incluido"], "/mi-plan"
         planes.append({
-            "codigo": p["codigo"], "nombre": nombre, "para_que": p["para_que"], "de_pago": de_pago,
-            "precio": valores["precio"], "titular": fmt(p["titular"]), "linea": fmt(p["linea"]),
-            "boton": fmt(p["boton"]), "destino": destino, "externo": destino.startswith("http"),
+            "codigo": p["codigo"], "orden": p["orden"], "nombre": nombre, "para_que": p["para_que"], "de_pago": de_pago,
+            "precio": valores["precio"], "titular": fmt(p["titular"]), "linea": fmt(p["linea"]), "mio": mio,
+            "boton": boton, "destino": destino, "externo": destino.startswith("http"),
             "tarjetas": tarjetas,
             "incluye": TEXTOS["incluye"].format(plan=previo["nombre"]) if previo else "",
             "incluye_codigo": previo["codigo"] if previo else "",

@@ -104,7 +104,7 @@ h1 .g{color:var(--verde)}
 .stack .item b{color:var(--claro)}
 
 /* planes */
-.planes{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;max-width:760px;margin:0 auto}
+.planes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;max-width:1040px;margin:0 auto}
 .plan{background:var(--panel);border:1px solid var(--borde);border-radius:16px;padding:28px;position:relative;display:flex;flex-direction:column}
 .plan.pop{border:2px solid var(--naranja);box-shadow:0 10px 40px rgba(245,166,35,.15)}
 .plan .badge{position:absolute;top:-12px;left:50%;transform:translateX(-50%);background:var(--naranja);white-space:nowrap;
