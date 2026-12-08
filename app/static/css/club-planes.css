@@ -218,3 +218,68 @@ body:has(.portal.js) .app { padding-bottom: calc(var(--rail-h) + 6.4em); }
 .periodos { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; background: var(--grid); border: 1px solid var(--grid); border-radius: .5em; overflow: hidden; }
 .periodos li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2em 1em; padding: .55em .8em; background: var(--cell); }
 .periodos span { color: var(--muted); font: 500 .9em var(--mono); }
+
+/* --- Mis distritos (el propio + los adicionales del plan) y la pagina de cada distrito --- */
+.distritos .plan-cab h1 { color: var(--pl); font-size: 2.9em; }
+body:has(.distritos .pl-p5) { --pl-actual: var(--pl-p5); }      /* el fondo toma el tinte del plan del socio */
+body:has(.distritos .pl-p15) { --pl-actual: var(--pl-p15); }
+body:has(.distritos .pl-p55) { --pl-actual: var(--pl-p55); }
+.dist-marca { margin-left: .4em; padding: .12em .55em; border-radius: 999px; vertical-align: middle; white-space: nowrap;
+  font: 600 .68em var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--pl);
+  border: 1px solid color-mix(in srgb, var(--pl) 55%, transparent); }
+.tarjeta.dist .ben { font-variant-numeric: tabular-nums; }
+.dist-pausa { display: grid; gap: .9em; }
+.dist-pausa .muro-nota a { color: var(--fg); white-space: nowrap; }
+/* Elegir o cambiar: lista de la provincia con casillas; el contador y el boton siguen a la vista. */
+.dist-elegir, .dist-mes { background: var(--cell); border: 1px solid var(--grid); border-radius: .6em; }
+.dist-elegir { border-color: color-mix(in srgb, var(--pl) 50%, var(--grid)); padding: 0 .85em; }
+.dist-elegir summary, .dist-mes summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .2em 1em;
+  padding: .8em 0; cursor: pointer; list-style: none; }
+.dist-elegir summary::-webkit-details-marker, .dist-mes summary::-webkit-details-marker { display: none; }
+.dist-elegir summary b, .dist-mes summary b { font: 700 1.1em/1.2 var(--sans); }
+.dist-elegir summary b::before, .dist-mes summary b::before { content: "+"; display: inline-block; width: 1em; color: var(--pl); font-weight: 700; }
+.dist-elegir[open] summary b::before, .dist-mes[open] summary b::before { content: "−"; }
+.dist-elegir summary span, .dist-mes summary span { color: var(--muted); font-size: .93em; }
+.dist-ayuda { margin: 0 0 .8em; color: var(--muted); font-size: .93em; line-height: 1.4; }
+.dist-opciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45em; }
+@media (min-width: 700px) { .dist-opciones { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .dist-opciones { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.dist-op { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .5em; min-height: 3.1em;
+  padding: .35em .6em; border: 1px solid var(--grid); border-radius: .5em; background: var(--cell-2); cursor: pointer; line-height: 1.2; }
+.dist-op input { width: 1.15em; height: 1.15em; margin: 0; accent-color: var(--pl); }
+.dist-op small { color: var(--muted); font: 500 .85em var(--mono); }
+.dist-op.on { border-color: var(--pl); background: color-mix(in srgb, var(--pl) 16%, var(--cell-2)); font-weight: 600; }
+.dist-op:has(input:disabled):not(.on) { opacity: .45; cursor: default; }
+.dist-op:has(input:focus-visible) { outline: 2px solid var(--pl); outline-offset: 1px; }
+.dist-regla { margin: .9em 0 0; padding-left: .7em; border-left: 2px solid color-mix(in srgb, var(--pl) 55%, transparent);
+  color: var(--muted); font-size: .9em; line-height: 1.4; }
+.dist-regla.alerta { border-left-color: var(--warn); color: var(--fg); }
+.dist-pie { position: sticky; bottom: calc(var(--rail-h) + .5em); z-index: 3; display: flex; align-items: center; justify-content: space-between;
+  gap: .8em; margin: .9em -.35em 0; padding: .5em .6em; border-radius: .6em; background: var(--cell-2); border: 1px solid var(--grid);
+  box-shadow: 0 -8px 20px -14px #000; }
+.dist-pie span { font: 600 .95em var(--mono); color: var(--muted); white-space: nowrap; }
+.dist-pie span.pasa { color: var(--warn); }
+.dist-pie button { all: unset; box-sizing: border-box; cursor: pointer; text-align: center; min-height: 2.7em; padding: .3em 1.1em; display: grid; place-items: center;
+  background: var(--pl); color: var(--bg); border-radius: .5em; font: 800 1.05em/1.1 var(--pl-display); font-stretch: 92%; letter-spacing: .02em; }
+.dist-pie button:disabled { cursor: default; background: var(--grid); color: var(--muted); }
+.dist-pie button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.dist-msg { margin: 0; padding: .6em 0 .8em; min-height: 1em; color: var(--warn); font-size: .95em; line-height: 1.35; }
+.dist-msg:empty { padding: .4em 0; }
+/* Pagina de un distrito: resumen por mes y lista de empresas */
+.dist-tabla table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; background: var(--cell);
+  border: 1px solid var(--grid); border-radius: .6em; overflow: hidden; }
+.dist-tabla th { padding: .55em .6em; text-align: right; font: 600 .74em var(--mono); text-transform: uppercase; letter-spacing: .05em;
+  color: var(--muted); background: var(--cell-2); }
+.dist-tabla td { padding: .5em .6em; text-align: right; border-top: 1px solid var(--grid); }
+.dist-tabla th:first-child, .dist-tabla td:first-child { text-align: left; text-transform: capitalize; }
+.dist-tabla td:first-child { white-space: nowrap; }
+.dist-tabla td.t { color: var(--pl); font-weight: 800; }
+.dist-tabla td.nd { color: var(--muted); }
+.dist-tabla .dist-ayuda { margin: .7em 0 0; }
+.dist-mes { padding: 0 .85em; }
+.dist-mes summary b { text-transform: capitalize; }
+.dist-mes ul { list-style: none; margin: 0; padding: 0 0 .5em; }
+.dist-mes li { display: grid; gap: .15em; padding: .55em 0; border-top: 1px dashed var(--grid); }
+.dist-mes li b { font-weight: 600; font-size: .97em; }
+.dist-mes li span { color: var(--muted); font-size: .86em; line-height: 1.35; }
+@media (min-width: 700px) { .dist-mes ul { columns: 2; column-gap: 2em; } .dist-mes li { break-inside: avoid; } }

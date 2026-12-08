@@ -1,0 +1,55 @@
+{% extends "club/base.html" %}
+{% set hoja = "distritos" %}
+{# Un distrito del socio (el propio o un adicional): resumen por mes, lista de empresas y su Excel. #}
+{% block titulo %}{{ tx.d_titulo.format(distrito=distrito) }} · Club de Contadores{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=5">
+{% endblock %}
+{% block contenido %}
+<div class="portal distritos" id="hoja">
+  <section class="plan pl-{{ mi_plan.codigo if mi_plan else "gratis" }}">
+    <header class="plan-cab">
+      <p class="antetitulo">{{ tx.antetitulo }} · {{ tx.tu_distrito if propio else tx.adicional }}</p>
+      <h1>{{ distrito }}</h1>
+      <p class="linea">{% if not total %}{{ tx.d_vacio.format(distrito=distrito) }}
+        {%- elif total == 1 %}{{ tx.d_linea_1.format(distrito=distrito, desde=desde) }}
+        {%- else %}{{ tx.d_linea_n.format(n=total|miles, distrito=distrito, desde=desde) }}{% endif %}</p>
+      {% if total %}<p class="cta-cab"><a href="/mis-distritos/{{ ubigeo }}/excel">{{ tx.excel }}</a></p>{% endif %}
+    </header>
+
+    {% if desglose %}
+    <div class="dist-tabla">
+      <table>
+        <thead><tr>{% for c in tx.d_cols %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for d in desglose %}
+          <tr><td>{{ d.mes_label }}{% if not d.comparable %} *{% endif %}</td><td>{{ d.juridicas|miles }}</td>
+            {% if d.comparable %}<td>{{ d.naturales_con_negocio|miles }}</td><td class="t">{{ d.negocios|miles }}</td>
+            {% else %}<td class="nd">—</td><td class="nd">—</td>{% endif %}</tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <p class="dist-ayuda">{{ tx.d_nota }}{% if desglose|rejectattr("comparable")|list %} * {{ tx.d_nota_sin_separar }}{% endif %}</p>
+    </div>
+    {% endif %}
+
+    {% for m in meses %}
+    <details class="dist-mes"{% if loop.first %} open{% endif %}>
+      <summary><b>{{ m.mes_label }}</b><span>{{ tx.d_mes_1 if m.total == 1 else tx.d_mes.format(n=m.total|miles) }}</span></summary>
+      <ul>
+        {% for n in m.negocios %}
+        <li><b>{{ n.razon_social }}</b>
+          <span>{% if n.fecha %}{{ tx.d_inscrita.format(fecha=n.fecha) }} · {% endif %}RUC {{ n.ruc }}{% if n.descripcion %} · {{ n.descripcion }}{% endif %}</span></li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endfor %}
+
+    <p class="muro-enlaces">
+      {% if con_lista %}<a href="/mis-distritos">← {{ tx.volver_distritos }}</a>{% endif %}
+      <a href="{{ inicio }}">← {{ tx.volver }}</a>
+    </p>
+  </section>
+</div>
+{% endblock %}

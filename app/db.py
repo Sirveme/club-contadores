@@ -652,6 +652,28 @@ async def nn_desglose(ubigeo: str | None) -> list[dict]:
     return out
 
 
+async def nn_conteo_distritos(ubigeos: list[str]) -> dict:
+    """Negocios reales (juridicas + personas con negocio) del ULTIMO mes cargado, por distrito.
+    Solo conteos, y por ubigeo exacto (usa el indice). -> {"mes": "2026-11" | None, "n": {ubigeo: cantidad}}"""
+    ubigeos = sorted({u for u in ubigeos if u})
+    if not ubigeos or demo_mode():
+        return {"mes": None, "n": {}}
+    assert _pool is not None
+    mes = await _pool.fetchval(
+        "SELECT max(mes_inscripcion) FROM nuevos_negocios WHERE ubigeo = ANY($1::text[])", ubigeos)
+    if not mes:
+        return {"mes": None, "n": {}}
+    rows = await _pool.fetch(
+        """
+        SELECT ubigeo, count(*) n FROM nuevos_negocios
+        WHERE ubigeo = ANY($1::text[]) AND mes_inscripcion = $2
+              AND (tipo = 'juridica' OR (tipo = 'natural' AND tipo_contribuyente IS NOT NULL
+                                         AND tipo_contribuyente !~* 'SIN (EMP|NEGOCIO)'))
+        GROUP BY ubigeo
+        """, ubigeos, mes)
+    return {"mes": mes, "n": {r["ubigeo"]: r["n"] for r in rows}}
+
+
 async def nn_baja(token: str) -> bool:
     """Marca la baja por token. True si el token existe (aunque ya estuviera de baja)."""
     token = (token or "").strip()

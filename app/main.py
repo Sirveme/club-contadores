@@ -40,6 +40,7 @@ from . import panel_suscripciones  # noqa: E402  (panel admin de planes y vencim
 from . import extension  # noqa: E402  (puente con la extension Ficha RUC)
 from . import sire  # noqa: E402  (Conversor SIRE: /sire, modo local)
 from . import sire_venta  # noqa: E402  (landing de venta del Conversor SIRE: /sire-club)
+from . import distritos as mis_distritos  # noqa: E402  (distritos adicionales de Nuevos Negocios: /mis-distritos)
 
 SITE_BASE = os.getenv("SITE_BASE", "https://observatorio.perusistemas.pro").rstrip("/")
 # URL del registro ante la ANPD (placeholder editable hasta tener el archivo).
@@ -136,6 +137,7 @@ app.include_router(identidad.router)
 app.include_router(verificador.router)
 app.include_router(sire.router)
 app.include_router(sire_venta.router)
+app.include_router(mis_distritos.router)   # /mis-distritos (distritos adicionales y su Excel)
 app.include_router(extension.router)      # /extension/vincular (puente con la extension Ficha RUC)
 app.include_router(panel_llaves.router)   # /panel/llaves (protegido por proteger_panel)
 app.include_router(panel_suscripciones.router)   # /panel/suscripciones (idem)
@@ -948,7 +950,7 @@ async def mi_distrito(request: Request, t: str = ""):
     from .club import url_portal
     resumen = planes_mod.armar_portal(await planes_mod.cargar(), ICONOS, nn_url="", con_sesion=True, entrar="",
                                       registro="")
-    mas_distritos = await suscripciones.plan_minimo("nn_distritos")      # None hasta que existan los distritos adicionales
+    mas_distritos = await suscripciones.plan_minimo("nn_distritos")      # None si ningun plan visible trae distritos adicionales
     wa_sugerencia = _wa_url(PSP_WHATSAPP,
         "Hola, quiero sugerir una herramienta para el Club de Contadores.")
     desglose = await db.nn_desglose(s.get("ubigeo") or "")
@@ -968,11 +970,7 @@ async def mi_distrito_descargar(t: str = ""):
     s = await db.nn_suscriptor_por_token(t)
     if not s or not s.get("ubigeo"):
         return JSONResponse({"error": "no encontrado"}, status_code=404)
-    negocios = await db.nn_negocios_distrito(s["ubigeo"])
-    cols = [("mes", "Mes"), ("fecha", "FechaInscripcion"), ("ruc", "RUC"),
-            ("razon_social", "RazonSocial"), ("ciiu", "CIIU"), ("descripcion", "Actividad")]
-    slug = est.slug(est.nombre_distrito(s["ubigeo"]) or "distrito")
-    return _csv_response(cols, negocios, f"nuevos-negocios-{slug}.csv")
+    return await mis_distritos.respuesta_excel(s["ubigeo"])     # el mismo Excel que da cada distrito adicional
 
 
 @app.post("/api/nn/confirmar-correo")

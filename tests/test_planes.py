@@ -32,7 +32,7 @@ def datos(**cfg):
         "herramientas": [
             h("gratis", "nn", 10, "Nuevos Negocios", boton="Ver mi distrito"),
             h("gratis", "ficha_ruc", 20, "Ficha RUC", boton="Instalar"),
-            h("p5", "nn_distritos", 15, "NN en {nn_distritos} distritos", ben="Tu distrito y {nn_adicionales} más", boton=""),
+            h("p5", "nn_distritos", 15, "NN en {nn_distritos} distritos", ben="Tu distrito y {nn_adicionales} más", boton="Elegir mis distritos"),
             h("p5", "verificador", 30, "Verificador"),
             h("p5", "sire", 40, "Conversor SIRE"),
             h("p15", "buzon", 50, "Buzón", ben="{buzon_clientes} clientes", boton=""),
@@ -102,7 +102,7 @@ class SoloLoQueFunciona(unittest.TestCase):
 
     def test_lo_no_listo_no_aparece(self):
         todas = [c for pl in portal(datos())["planes"] for c in claves(pl)]
-        self.assertNotIn("nn_distritos", todas)      # distritos adicionales: cerrado hasta que se construya
+        self.assertNotIn("nn_distritos", todas)      # distritos adicionales: interruptor cerrado
         self.assertNotIn("inventada", todas)         # fila de la base que el codigo no conoce
 
     def test_distritos_aparecen_al_abrirse(self):
@@ -112,6 +112,14 @@ class SoloLoQueFunciona(unittest.TestCase):
         self.assertEqual((t["titulo"], t["beneficio"]), ("NN en 2 distritos", "Tu distrito y 1 más"))
         t = next(t for t in p55["tarjetas"] if t["herramienta"] == "nn_distritos")
         self.assertEqual((t["titulo"], t["beneficio"]), ("NN en 6 distritos", "Tu distrito y 5 más"))
+        self.assertEqual((t["boton"], t["url"]), ("Elegir mis distritos", "/ingresar"))    # sin sesion pasa por el ingreso
+        t = next(t for t in portal(datos(), con_sesion=True)["planes"][1]["tarjetas"] if t["herramienta"] == "nn_distritos")
+        self.assertEqual(t["url"], "/mis-distritos")
+
+    def test_distritos_no_aparecen_sin_su_tabla(self):
+        planes.DISTRITOS_ABIERTO = True
+        todas = [c for pl in portal(datos(_distritos="0"))["planes"] for c in claves(pl)]
+        self.assertNotIn("nn_distritos", todas)      # falta ejecutar alter_v20: la herramienta no se ofrece
 
     def test_ficha_ruc_solo_con_enlace_de_instalacion(self):
         self.assertNotIn("ficha_ruc", claves(portal(datos(ficha_ruc_url=""))["planes"][0]))

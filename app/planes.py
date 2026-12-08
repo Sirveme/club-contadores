@@ -28,8 +28,10 @@ log = logging.getLogger("uvicorn.error")
 LIMA = timezone(timedelta(hours=-5))   # el Peru no cambia de hora; evita depender de tzdata
 CACHE_SEG = 60
 
-# Interruptores de lo que aun no existe dentro del Club (se abren cuando se construya).
-DISTRITOS_ABIERTO = os.getenv("CLUB_DISTRITOS_ABIERTO", "0").strip() == "1"   # distritos adicionales (Fase 4)
+# Interruptores para cerrar una herramienta sin tocar la base.
+# Distritos adicionales: ademas del interruptor, necesitan su tabla (sql/alter_v20_distritos.sql);
+# mientras no exista, la herramienta no aparece. cargar() anota si existe en config["_distritos"].
+DISTRITOS_ABIERTO = os.getenv("CLUB_DISTRITOS_ABIERTO", "1").strip() == "1"   # distritos adicionales
 BUZON_ABIERTO = os.getenv("CLUB_BUZON_ABIERTO", "1").strip() == "1"           # buzon SUNAT y SUNAFIL
 
 
@@ -51,7 +53,8 @@ def _sire_abierto() -> bool:
 HERRAMIENTAS = {
     "nn":           {"icono": "chart",  "lista": lambda c: True, "url": "{nn_url}", "cuenta": True},
     "ficha_ruc":    {"icono": "search", "lista": lambda c: enlace_ok(c.get("ficha_ruc_url")), "url": "config:ficha_ruc_url"},
-    "nn_distritos": {"icono": "pin",    "lista": lambda c: DISTRITOS_ABIERTO, "url": ""},
+    "nn_distritos": {"icono": "pin",    "lista": lambda c: DISTRITOS_ABIERTO and c.get("_distritos") != "0",
+                     "url": "/mis-distritos", "cuenta": True},
     "verificador":  {"icono": "shield", "lista": lambda c: _verificador_abierto(), "url": "/verificador"},
     "sire":         {"icono": "grid",   "lista": lambda c: _sire_abierto(), "url": "/sire"},
     "buzon":        {"icono": "inbox",  "lista": lambda c: BUZON_ABIERTO, "url": ""},
@@ -142,6 +145,7 @@ async def cargar() -> dict:
                     "SELECT plan_codigo, herramienta, orden, titulo, beneficio, nota, boton, imagen, video "
                     "FROM club_plan_herramienta WHERE activo ORDER BY orden, id")]
                 config = {r["clave"]: r["valor"] for r in await con.fetch("SELECT clave, valor FROM club_config")}
+                config["_distritos"] = "1" if await con.fetchval("SELECT to_regclass('club_distrito') IS NOT NULL") else "0"
             if planes:
                 datos = {"planes": planes, "limites": limites, "herramientas": herr, "config": config, "respaldo": False}
             else:

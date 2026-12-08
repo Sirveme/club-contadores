@@ -1,0 +1,92 @@
+{% extends "club/base.html" %}
+{% set hoja = "distritos" %}
+{# Mis distritos: el propio + los adicionales del plan. Cada uno con su lista y su Excel.
+   Limites y dias entre cambios salen de la base; los textos, de distritos.TX. #}
+{% block titulo %}{{ tx.titulo }} · Club de Contadores{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=5">
+{% endblock %}
+
+{% macro ficha(d, marca) %}
+<li class="tarjeta dist">
+  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">{{ ico|safe }}</svg>
+  <div class="txt">
+    <h3>{{ d.nombre }} <span class="dist-marca">{{ marca }}</span></h3>
+    {% if mes %}<p class="ben">{{ tx.cifra.format(n=d.n|miles, mes=mes) if d.n else tx.cifra_0.format(mes=mes) }}</p>{% endif %}
+    <p class="acciones">
+      <a class="accion" href="/mis-distritos/{{ d.ubigeo }}/excel">{{ tx.excel }} <i>↓</i></a>
+      <a class="accion sec" href="/mis-distritos/{{ d.ubigeo }}">{{ tx.ver }} <i>→</i></a>
+    </p>
+  </div>
+</li>
+{% endmacro %}
+
+{% block contenido %}
+{% set elegidos = activos|length + pausados|length %}
+<div class="portal distritos" id="hoja">
+  <section class="plan pl-{{ mi_plan.codigo if mi_plan else "gratis" }}">
+    <header class="plan-cab">
+      <p class="antetitulo">{{ tx.antetitulo }}</p>
+      <h1>{{ tx.titulo }}</h1>
+      {% if principal %}<p class="linea">{{ (tx.linea_1 if cupo == 1 else tx.linea_n).format(plan=mi_plan.nombre, total=total, cupo=cupo, provincia=provincia) }}</p>{% endif %}
+    </header>
+
+    {% if not principal %}
+    <p class="muro-nota">{{ tx.sin_distrito }}</p>
+    {% if wa_distrito %}<p class="cta-cab"><a href="{{ wa_distrito }}" target="_blank" rel="noopener">{{ tx.escribenos }}</a></p>{% endif %}
+    {% else %}
+    <ul class="tarjetas">
+      {{ ficha(principal, tx.tu_distrito) }}
+      {% for d in activos %}{{ ficha(d, tx.adicional) }}{% endfor %}
+    </ul>
+
+    {% if pausados %}
+    <div class="dist-pausa">
+      <h3 class="incluye"><span>{{ tx.en_pausa }}</span></h3>
+      <p class="muro-nota">{{ pausados|map(attribute="nombre")|join(" · ") }}.
+        {{ tx.pausa_1 if cupo == 1 else tx.pausa_n.format(cupo=cupo) }} <a href="{{ inicio }}">{{ tx.ver_planes }} →</a></p>
+    </div>
+    {% endif %}
+
+    {% if not candidatos %}
+    <p class="muro-nota">{{ tx.provincia_sola }}</p>
+    {% elif libres or cambio_libre %}
+    <details class="dist-elegir" id="elegir"{% if libres %} open{% endif %}>
+      <summary><b>{{ tx.elegir if libres else tx.cambiar }}</b>{% if libres %}<span>{{ tx.libres_1 if libres == 1 else tx.libres_n.format(n=libres) }}</span>{% endif %}</summary>
+      <p class="dist-ayuda">{% if mes %}{{ (tx.ayuda_1 if cupo == 1 else tx.ayuda_n).format(cupo=cupo, mes=mes) }}{% else %}{{ (tx.ayuda_sin_mes_1 if cupo == 1 else tx.ayuda_sin_mes_n).format(cupo=cupo) }}{% endif %}</p>
+      <div class="dist-opciones" id="distOpciones" data-cupo="{{ cupo }}" data-tx-contador="{{ tx.contador }}"
+           data-tx-guardar="{{ tx.guardar }}" data-tx-cambio="{{ tx.guardar_cambio }}" data-tx-guardando="{{ tx.guardando }}" data-tx-falla="{{ tx.e_falla }}">
+        {% for c in candidatos %}
+        <label class="dist-op{% if c.elegido %} on{% endif %}">
+          <input type="checkbox" value="{{ c.ubigeo }}"{% if c.elegido %} checked data-era{% if not cambio_libre %} disabled data-fijo{% endif %}{% endif %}>
+          <span>{{ c.nombre }}</span>{% if mes %}<small>{{ c.n|miles }}</small>{% endif %}
+        </label>
+        {% endfor %}
+      </div>
+      <p class="dist-regla" id="distRegla">
+        {% if not cambio_libre %}{{ tx.regla_usada.format(fecha=proximo_txt) }}
+        {% else %}{{ tx.regla.format(cada=cada) }}{% if elegidos %} {{ tx.regla_siguiente.format(fecha=siguiente_txt) }}{% endif %}{% endif %}
+      </p>
+      <div class="dist-pie">
+        <span id="distCuenta">{{ tx.contador.format(n=elegidos, cupo=cupo) }}</span>
+        <button type="button" id="distGuardar" disabled>{{ tx.guardar }}</button>
+      </div>
+      <p class="dist-msg" id="distMsg" role="status" aria-live="polite"></p>
+    </details>
+    {% else %}
+    <p class="muro-nota">{{ tx.regla_usada.format(fecha=proximo_txt) }}</p>
+    {% endif %}
+    {% endif %}
+
+    <p class="muro-enlaces">
+      <a href="/mi-plan">{{ tx_plan }} →</a>
+      <a href="{{ inicio }}">← {{ tx.volver }}</a>
+    </p>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/club-distritos.js?v=1"></script>
+{% endblock %}
