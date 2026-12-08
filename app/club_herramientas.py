@@ -210,7 +210,7 @@ WHATSAPP_CLUB = "51967317946"
 PORTAL = {
     "oferta": "Precio congelado mientras mantengas tu suscripción, si entras hasta el 25 de diciembre",
     "titular": ["NUEVOS", "NEGOCIOS", "GRATIS"],
-    "linea": "Los negocios nuevos de tu distrito, cada mes. Descarga el Excel o recíbelo en tu correo.",
+    "linea": "Los negocios nuevos de tu distrito, cada mes. Descarga el Excel.",
     "boton": "ENTRA AQUÍ",
     "boton_socio": "VER MI DISTRITO",
     "cifra": "{n} negocios nuevos en {lugar} · {mes}",
