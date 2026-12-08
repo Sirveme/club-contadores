@@ -32,7 +32,7 @@ from fastapi.templating import Jinja2Templates
 
 from . import db
 from . import ruc as ruc_mod
-from .club_herramientas import GANA, armar_tablero
+from .club_herramientas import CALCULADORAS_EN_PORTAL, PORTAL, armar_planes
 
 import estadisticas as est  # raiz del proyecto (main.py la agrega a sys.path)
 
@@ -74,7 +74,9 @@ def url_entrar(sig: str = "", para: str = "") -> str:
     return "/entrar" + (f"?{urlencode(q, safe='/')}" if q else "")
 
 
-templates.env.globals.update(identidad_abierta=identidad_abierta, como_entrar=como_entrar, url_entrar=url_entrar)
+templates.env.globals.update(identidad_abierta=identidad_abierta, como_entrar=como_entrar, url_entrar=url_entrar,
+                             calculadoras_en_portal=CALCULADORAS_EN_PORTAL)
+FOTO_PORTAL = BASE_DIR / "static" / "img" / "duilio.png"   # la sube Duilio; sin ella, espacio reservado
 
 COOKIE = "club_t"
 COOKIE_DIAS = 180
@@ -562,14 +564,15 @@ async def club_tablero(request: Request, t: str = ""):
     else:
         nn_url = entrar
         nn = await _nn_resumen(None)            # todo el Peru
-    secciones = armar_tablero({"digito": s["ruc"][-1] if s and s.get("ruc") else "?",
-                               "digito_txt": f" (el tuyo es {s['ruc'][-1]})" if s and s.get("ruc") else "",
-                               "ubigeo": (s or {}).get("ubigeo") or "150101", "nn_url": nn_url,
-                               "distrito": (s or {}).get("distrito") or "tu distrito",
-                               "mes_dato": nn["mes_dato"] if nn else "cada mes"},
-                              con_sesion=bool(s), entrar=entrar, cta_entrar=como_entrar(),
-                              encender={**(_verificador_tarjeta() or {}), **(_sire_tarjeta() or {})})
-    total = sum(len(c["herramientas"]) for c in secciones)
+    planes = armar_planes({"digito": s["ruc"][-1] if s and s.get("ruc") else "?",
+                           "digito_txt": f" (el tuyo es {s['ruc'][-1]})" if s and s.get("ruc") else "",
+                           "ubigeo": (s or {}).get("ubigeo") or "150101", "nn_url": nn_url,
+                           "distrito": (s or {}).get("distrito") or "tu distrito",
+                           "mes_dato": nn["mes_dato"] if nn else "cada mes"},
+                          con_sesion=bool(s), entrar=entrar, cta_entrar=como_entrar(),
+                          encender={**(_verificador_tarjeta() or {}), **(_sire_tarjeta() or {})})
+    cifra = PORTAL["cifra"].format(n=f"{nn['total']:,}", lugar=s["distrito"] if s and s.get("distrito") else "el Perú",
+                                   mes=nn["mes_dato"]) if nn else ""
     ubic = ""
     if s:
         ubic = " · ".join(titulo(x) for x in ((p or {}).get("distrito") or s["distrito"],
@@ -577,9 +580,9 @@ async def club_tablero(request: Request, t: str = ""):
     return templates.TemplateResponse(request, "club/tablero.html", {
         "s": s, "p": p, "inicio": home, "entrar": entrar,
         "nombre": (s.get("nombre_saludo") or nombre_saludo(s["ruc"] or "", s["razon_social"], s["nombre_comercial"])) if s else None,
-        "ubic": ubic, "secciones": secciones, "gana": GANA, "nn": nn, "nn_url": nn_url,
-        "contadores_distrito": contadores_distrito, "total": total,
-        "activas": sum(c["activas"] for c in secciones), "por_activar": await _por_activar(s, request)})
+        "ubic": ubic, "planes": planes, "portal": PORTAL, "cifra": cifra, "nn_url": nn_url,
+        "foto": FOTO_PORTAL.exists(), "contadores_distrito": contadores_distrito,
+        "por_activar": await _por_activar(s, request)})
 
 
 @router.get("/perfil")

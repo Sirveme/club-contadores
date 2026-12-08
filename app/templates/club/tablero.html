@@ -1,113 +1,82 @@
 {% extends "club/base.html" %}
 {% set hoja = "tablero" %}
-{% block titulo %}Tablero · Club de Contadores{% endblock %}
+{# Portal por planes. Todos los textos salen de club_herramientas.py (PORTAL y PLANES). #}
+{% block titulo %}Club de Contadores · Nuevos Negocios{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-vitrina.css?v=19">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=1">
 {% endblock %}
+
+{% block barra %}
+<nav class="pl-tabs" role="tablist" aria-label="Planes">
+  {% for pl in planes %}
+  <a role="tab" class="pl-{{ pl.id }}" id="tab-{{ pl.id }}" href="#plan-{{ pl.id }}" data-plan="{{ pl.id }}"
+     aria-controls="plan-{{ pl.id }}" aria-selected="{{ 'true' if loop.first else 'false' }}">
+    <b>{{ pl.tab }}</b>{% if pl.tab_sub %}<small>{{ pl.tab_sub }}</small>{% endif %}</a>
+  {% endfor %}
+</nav>
+<div class="pl-franja">
+  {% for pl in planes %}
+  <div class="pl-{{ pl.id }}" data-plan="{{ pl.id }}"{% if not loop.first %} hidden{% endif %}>
+    <span><i aria-hidden="true"></i>Plan <b>{{ pl.nombre }}</b></span>
+    {% if pl.wa %}<a href="{{ pl.wa }}" target="_blank" rel="noopener">{{ portal.quiero }} ↗</a>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
+
 {% block contenido %}
-<div class="vitrina" id="hoja">
-  {# --- Saludo (sin codigos de celda: esto es la vitrina, no la zona operativa) --- #}
-  <section class="hola" aria-label="Saludo">
-    {% if s %}
-    <div>
-      <h1>Hola, {{ nombre }}</h1>
-      <p>{% if s.distrito %}Contador de {{ ubic or s.distrito }} · {% endif %}
-        {% if s.verificacion == "padron" %}<span class="ok">verificado</span>
-        {% elif s.verificacion == "api" %}<span class="ok">contador confirmado</span>
-        {% else %}<span class="pc" title="Marca informativa: tienes acceso completo">actividad por confirmar</span>{% endif %}</p>
-    </div>
-    {% if contadores_distrito %}<div class="chips"><span class="chip"><b>{{ contadores_distrito|miles }}</b> contadores en tu distrito</span></div>{% endif %}
-    {% else %}
-    <div>
-      <h1>Club de Contadores</h1>
-      <p>Herramientas para contadores del Perú. <span class="ok">Las gratis se usan sin cuenta.</span></p>
-    </div>
-    <div class="chips"><span class="chip"><b>157,357</b> contadores en el Perú</span>
-      <a class="chip entrar" href="{{ entrar }}">{{ como_entrar() }} →</a></div>
-    {% endif %}
-  </section>
+<div class="portal" id="hoja">
+  <p class="pl-oferta">{{ portal.oferta }}</p>
 
   {% if por_activar %}
   <a class="aviso-activar" href="/activar"><b>Crea tu clave</b> para seguir entrando con tu DNI. Tu registro y tu Directorio se conservan. <i>Activar mi cuenta →</i></a>
   {% endif %}
 
-  {# --- Portada: el dato de su distrito (solo nosotros lo tenemos) --- #}
-  {% if nn %}
-  {% set lugar = s.distrito if s else "el Perú" %}
-  <section class="portada lv-cuenta" aria-label="Nuevos Negocios">
-    <div>
-      <span class="k">{{ "Tu distrito" if s else "Todo el Perú" }} · Nuevos Negocios</span>
-      <div class="cifra">{{ nn.total|miles }}</div>
-      <h2>negocios nuevos se inscribieron en {{ lugar }} en {{ nn.mes_largo }}</h2>
-      <p class="desglose"><b>{{ nn.juridicas|miles }}</b> empresas · <b>{{ nn.naturales|miles }}</b> personas con negocio</p>
-      <p>Cada uno puede necesitar contador. Ve quiénes son, con su actividad y fecha de inscripción, antes que la competencia.</p>
-      {% if s %}<a class="boton" href="{{ nn_url }}">Ver los negocios de {{ s.distrito }} →</a>
-      {% else %}<a class="boton" href="{{ entrar }}">Ve los de tu distrito: entra con tu {{ "DNI" if identidad_abierta() else "RUC" }} →</a>{% endif %}
+  {% for pl in planes %}
+  <section class="plan pl-{{ pl.id }}" id="plan-{{ pl.id }}" role="tabpanel" aria-labelledby="tab-{{ pl.id }}" data-plan="{{ pl.id }}">
+    {% if not pl.precio %}
+    <div class="hero">
+      {% if s %}<p class="hola">Hola, {{ nombre }}{% if s.distrito %} · {{ s.distrito }}{% endif %}</p>{% endif %}
+      <h1>{% for w in portal.titular %}<span>{{ w }}</span>{% endfor %}</h1>
+      <p class="linea">{{ portal.linea }}</p>
+      <div class="foto{% if not foto %} vacia{% endif %}">
+        {% if foto %}<img src="/static/img/duilio.png" alt="{{ portal.foto_alt }}" loading="eager">{% endif %}
+      </div>
+      <a class="entra" href="{{ nn_url }}">{{ portal.boton_socio if s else portal.boton }}</a>
+      {% if cifra %}<p class="cifra">{{ cifra }}</p>{% endif %}
     </div>
-    <div class="barras" role="img" aria-label="Inscritos por mes: {% for m in nn.meses %}{{ m.mes }} {{ m.n }}{% if not loop.last %}, {% endif %}{% endfor %}">
-      {% for m in nn.meses %}<div style="height:{{ m.pct }}%"><em>{{ m.n|miles }}</em><span>{{ m.mes }}</span></div>{% endfor %}
-      <small class="nota-serie">Solo negocios: empresas y personas con negocio. No cuenta a quien saca RUC sin empresa.</small>
-    </div>
-  </section>
-  {% else %}
-  <section class="portada lv-cuenta" aria-label="Nuevos Negocios">
-    <div>
-      <span class="k">Nuevos Negocios · cada mes</span>
-      <div class="cifra">157,357</div>
-      <h2>contadores en el Perú. Llega primero a los negocios nuevos.</h2>
-      <p>Cada mes se inscriben miles de negocios nuevos. Elige tu distrito y ve quiénes son, con su actividad y fecha de inscripción.</p>
-      <a class="boton" href="{{ nn_url }}">Ver negocios nuevos →</a>
-    </div>
-  </section>
-  {% endif %}
-
-  {# --- Un nivel por seccion: Gratis -> Con tu cuenta -> Premium --- #}
-  {% for sec in secciones %}
-  <section class="seccion lv-{{ sec.id }}" id="sec-{{ sec.id }}" aria-label="{{ sec.kicker }}">
-    <header class="seccion-cab">
-      <span class="k">{{ sec.kicker }}</span>
-      <h2>{{ sec.t1 }}<br><i>{{ sec.t2 }}</i></h2>
-      <p>{{ sec.sub }}</p>
-      <span class="resumen">{{ (sec.herramientas|selectattr("estado", "equalto", "activa")|map(attribute="nombre")|list
-                               + [(sec.herramientas|length - sec.activas)|string + " muy pronto"])|join(" · ") }}</span>
-      <span class="chev" aria-hidden="true">▾</span>
-      {# En movil la seccion arranca colapsada; este boton (oculto en escritorio) la abre. #}
-      <button type="button" class="col-toggle" aria-expanded="false" aria-controls="rej-{{ sec.id }}"
-              aria-label="Mostrar herramientas: {{ sec.t1 }} {{ sec.t2 }}"></button>
+    {% else %}
+    <header class="plan-cab">
+      <h2>{{ pl.nombre }}</h2>
+      {% if pl.incluye %}<a class="incluye" href="#plan-{{ pl.incluye_id }}" data-ir="{{ pl.incluye_id }}">{{ pl.incluye }}</a>{% endif %}
+      <a class="quiero" href="{{ pl.wa }}" target="_blank" rel="noopener">{{ portal.quiero }} <i>↗</i></a>
     </header>
-    <div class="rejilla" id="rej-{{ sec.id }}">
-      {% for h in sec.herramientas %}{% set activa = h.estado == "activa" %}
-      <{{ "a" if activa else "div" }} class="card {{ h.estado }}" id="t-{{ h.id }}" data-nombre="{{ h.nombre }}" data-dir="{{ sec.kicker.split(' · ')[0] }}"
-        {% if activa %}href="{{ h.url }}"{% if h.externa %} target="_blank" rel="noopener"{% endif %}{% else %}aria-disabled="true"{% endif %}>
-        <span class="k">{% if not activa %}Muy pronto{% elif h.requiere == "cuenta" %}Disponible · gratis con tu cuenta{% elif h.requiere == "pago" %}Disponible · con suscripción{% else %}Disponible · sin cuenta{% endif %}</span>
-        <h3>{{ h.nombre }}</h3>
-        <p class="sub">{{ h.sub }}</p>
-        {% if h.precio %}<div class="precio">{{ h.precio }} <small>al mes · {{ h.precio_det }}</small></div>{% endif %}
-        <p class="ben">{{ h.ben }}</p>
-        <div class="pie">
-          {% if activa %}<span class="cta">{% if h.requiere == "cuenta" %}<svg class="candado" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>{% endif %}{{ h.cta or "Abrir" }} <i>{{ "↗" if h.externa else "→" }}</i></span>
-          {% elif h.mejora_nombre %}<span class="sube">Versión de pago: {{ h.mejora_nombre }}</span>{% endif %}
-          {% if h.frases %}<span class="rota rota-{{ h.frases|length }} ef-{{ h.efecto }}" aria-hidden="true"
-                style="--dur: {{ h.ritmo }}s; --d0: {{ h.desfase }}s; --n: {{ h.frases|length }}" data-ritmo="{{ h.ritmo }}" data-desfase="{{ h.desfase }}">
-            {% for f in h.frases %}<span class="medida">{{ f }}</span>{% endfor %}{% for f in h.frases %}<span class="f{% if loop.first %} primera{% endif %}" style="--i: {{ loop.index0 }}">{{ f }}</span>{% endfor %}</span>{% endif %}
-        </div>
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">{{ h.svg|safe }}</svg>
-      </{{ "a" if activa else "div" }}>
+    {% endif %}
+
+    <ul class="tarjetas">
+      {% for it in pl.tarjetas %}
+      <li class="tarjeta {{ it.estado }}" data-nombre="{{ it.titulo }}" data-dir="{{ pl.nombre }}">
+        <details>
+          <summary>
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">{{ it.svg|safe }}</svg>
+            <span class="txt">
+              <span class="est">{{ portal.estado[it.estado] }}</span>
+              <b>{{ it.titulo }}</b>
+              <span class="ben">{{ it.ben }}</span>
+            </span>
+            <span class="chev" aria-hidden="true">▾</span>
+          </summary>
+          <p class="det">{{ it.det }}</p>
+        </details>
+        {% if it.url %}<a class="accion" href="{{ it.url }}"{% if it.externa %} target="_blank" rel="noopener"{% endif %}>{{ it.cta }} <i>{{ "↗" if it.externa else "→" }}</i></a>{% endif %}
+      </li>
       {% endfor %}
-    </div>
+    </ul>
   </section>
   {% endfor %}
 
-  <section class="gana" aria-label="Gana con nosotros">
-    <header><h2>Gana con nosotros</h2><span>Productos para ofrecer a tus clientes. Tú recomiendas y cobras comisión.</span></header>
-    <div class="g">
-      {% for g in gana %}<div class="it" data-nombre="{{ g.nombre }}" data-dir="Gana"><b>{{ g.nombre }}</b><p>{{ g.desc }}</p>
-        <span class="pill">{{ "Más adelante" if g.estado == "despues" else "Muy pronto" }}</span></div>{% endfor %}
-    </div>
-  </section>
-
-  {# Mi perfil es zona operativa: mantiene el estilo sobrio de hoja de calculo. #}
+  {# Mi perfil es zona operativa: se conserva tal cual. #}
   {% if s %}
   <section class="panel perfil" id="perfil" aria-label="Mi perfil">
     <header class="panel-cab"><b>Mi perfil</b><span>{% if s.fuente == "persona" %}DNI {{ s.dni }} · {% endif %}{{ s.correo }}{% if s.whatsapp %} · WhatsApp {{ s.whatsapp }}{% endif %}{% if s.ruc %} · RUC {{ s.ruc }}{% endif %}{% if s.fuente == "persona" %} · <a href="/cambiar-clave">Cambiar clave</a>{% endif %}</span></header>
@@ -123,12 +92,9 @@
   {% endif %}
 </div>
 {% endblock %}
-{% block estado %}
-  {% for c in secciones %}<span><i class="dot" style="background:var(--lv-{{ c.id }})"></i>{{ c.kicker.split(" · ")[0] }}: <b>{{ c.herramientas|length }}</b></span>{% endfor %}
-  <span>Activas: <b>{{ activas }}</b> de <b>{{ total }}</b></span>
-{% endblock %}
+
 {% block scripts %}
-<script src="/static/js/club-vitrina.js?v=1"></script>
+<script src="/static/js/club-planes.js?v=1"></script>
 {% if s %}<script>
 document.getElementById("optDir").addEventListener("change", async e => {
   const msg = document.getElementById("optMsg"), cb = e.target;

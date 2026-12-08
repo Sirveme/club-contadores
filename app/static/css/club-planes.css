@@ -1,0 +1,115 @@
+/* Club de Contadores — PORTAL POR PLANES (home: club/tablero.html). Movil primero (390 px).
+   Familia "Excel Peru Sistemas Pro": tema oscuro de club.css (Grafito / Medianoche / Sepia),
+   nunca blanco puro. Cada plan tiene su acento (--pl) y tine el fondo de la pagina.
+   Medidas en em: respetan A- / A+ del menu. */
+:root {
+  --pl-gratis: var(--lv-gratis); --pl-p5: var(--lv-cuenta); --pl-p15: #b48cff; --pl-p55: var(--lv-premium);
+  --pl-display: "Archivo", "Arial Narrow", system-ui, sans-serif;
+}
+:root[data-tema="tinta"] { --pl-p15: #ff8fcf; }
+:root[data-tema="sepia"] { --pl-p15: #d891c7; }
+.pl-gratis { --pl: var(--pl-gratis); }
+.pl-p5     { --pl: var(--pl-p5); }
+.pl-p15    { --pl: var(--pl-p15); }
+.pl-p55    { --pl: var(--pl-p55); }
+
+/* Tinte de fondo segun el plan que se esta viendo (body[data-plan] lo pone el JS). */
+body:has(.portal) { --pl-actual: var(--pl-gratis); }
+body[data-plan="p5"]  { --pl-actual: var(--pl-p5); }
+body[data-plan="p15"] { --pl-actual: var(--pl-p15); }
+body[data-plan="p55"] { --pl-actual: var(--pl-p55); }
+html:has(.portal), body:has(.portal), body:has(.portal) .app, body:has(.portal) .top {
+  --tinte: color-mix(in srgb, var(--pl-actual) 9%, var(--bg));
+  background: var(--tinte); transition: background .25s;
+}
+
+/* --- Cabecera fija: marca + 4 pestanas + franja del plan --- */
+.top:has(.pl-tabs) { row-gap: 8px; padding-bottom: 0; }
+.pl-tabs { flex: 1 0 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.pl-tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  min-height: 46px; padding: 4px 2px; text-decoration: none; color: var(--muted);
+  background: var(--cell); border: 1px solid var(--grid); border-bottom: 3px solid color-mix(in srgb, var(--pl) 40%, transparent);
+  border-radius: 8px 8px 0 0; -webkit-tap-highlight-color: transparent; }
+.pl-tabs b { font: 800 1.3em/1 var(--pl-display); font-stretch: 85%; color: var(--fg); letter-spacing: .02em; }
+.pl-tabs small { font-size: .85em; }
+.pl-tabs a[aria-selected="true"] { background: color-mix(in srgb, var(--pl) 24%, var(--cell)); border-color: var(--pl); color: var(--fg); }
+.pl-tabs a[aria-selected="true"] b { color: var(--pl); }
+.pl-franja { flex: 1 0 100%; margin-inline: -16px; }
+.pl-franja > div { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 6px 16px; background: var(--pl); color: var(--bg); font-weight: 600; font-size: 1.05em; }
+.pl-franja > div[hidden] { display: none; }
+.pl-franja b { font-weight: 800; }
+.pl-franja i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bg); margin-right: 7px; }
+.pl-franja a { color: var(--bg); text-decoration: none; font-weight: 700; border: 1px solid var(--bg); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+@media (max-width: 520px) {
+  .top:has(.pl-tabs) .marca span { display: none; }
+  .top:has(.pl-tabs) .btn-dir[href="/directorio"] { display: none; }   /* sigue en las pestanas de abajo */
+}
+
+/* --- Cuerpo --- */
+.portal { font-size: calc(var(--fs, 12px) * 1.17); display: grid; gap: 1em; padding-bottom: 1.5em; color: var(--fg); }
+.portal [hidden] { display: none !important; }
+.portal a { color: inherit; }
+.pl-oferta { margin: 0; padding: .55em .85em; border-radius: .6em; font-size: .93em; line-height: 1.35;
+  border: 1px dashed color-mix(in srgb, var(--warn) 65%, transparent); background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.portal .aviso-activar { display: block; padding: .9em 1.1em; border-radius: .8em; text-decoration: none; color: var(--muted);
+  background: var(--cell); border: 1px solid color-mix(in srgb, var(--warn) 55%, var(--grid)); }
+.portal .aviso-activar b { color: var(--fg); }
+.portal .aviso-activar i { font-style: normal; font-weight: 700; color: var(--warn); margin-left: .4em; }
+.plan { display: grid; gap: 1em; }
+
+/* GRATIS: titular, una linea, boton grande, foto al lado, cifra chica */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 38%; column-gap: .5em;
+  grid-template-areas: "hola hola" "h1 foto" "linea foto" "entra entra" "cifra cifra"; align-items: end; }
+.hero .hola { grid-area: hola; margin: 0 0 .4em; color: var(--muted); }
+.hero h1 { grid-area: h1; margin: 0; font: 900 3.5em/.86 var(--pl-display); font-stretch: 72%; letter-spacing: -.01em; }
+.hero h1 span { display: block; }
+.hero h1 span:last-child { color: var(--pl); }
+.hero .linea { grid-area: linea; margin: .7em 0 0; font-size: 1.02em; line-height: 1.4; color: color-mix(in srgb, var(--fg) 85%, var(--bg)); }
+.hero .foto { grid-area: foto; align-self: stretch; display: flex; align-items: flex-end; justify-content: center; min-height: 13em; }
+.hero .foto img { width: 100%; height: auto; max-height: 19em; object-fit: contain; object-position: bottom; }
+.hero .foto.vacia { border: 1px dashed var(--faint); border-radius: .8em; }
+.hero .entra { grid-area: entra; display: flex; align-items: center; justify-content: center; margin-top: .9em; min-height: 3.4em;
+  background: var(--pl); color: var(--bg); text-decoration: none; border-radius: .5em;
+  font: 900 1.55em var(--pl-display); font-stretch: 92%; letter-spacing: .05em;
+  box-shadow: 0 12px 28px -12px var(--pl); transition: transform .15s; }
+.hero .entra:active { transform: translateY(1px); }
+.hero .cifra { grid-area: cifra; margin: .6em 0 0; text-align: center; font: 500 .82em var(--mono); color: var(--muted); }
+@media (min-width: 700px) {
+  .hero { grid-template-columns: minmax(0, 1fr) 30%; grid-template-areas: "hola foto" "h1 foto" "linea foto" "entra foto" "cifra foto"; }
+  .hero .entra { justify-self: start; padding-inline: 2.2em; }
+  .hero .cifra { text-align: left; }
+}
+
+/* Planes de pago: nombre y precio + boton a WhatsApp */
+.plan-cab { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25em .8em; align-items: center; }
+.plan-cab h2 { margin: 0; font: 900 2.3em/1 var(--pl-display); font-stretch: 80%; color: var(--pl); }
+.plan-cab .incluye { grid-column: 1; font-size: .92em; color: var(--muted); text-decoration: underline dotted; text-underline-offset: 3px; }
+.plan-cab .quiero { grid-column: 2; grid-row: 1 / span 2; background: var(--pl); color: var(--bg); text-decoration: none;
+  font-weight: 800; padding: .8em 1em; border-radius: .5em; white-space: nowrap; }
+.plan-cab .quiero i { font-style: normal; }
+
+/* Tarjetas compactas: estado, titulo, una linea, accion. El detalle se abre al tocar. */
+.tarjetas { list-style: none; margin: 0; padding: 0; display: grid; gap: .5em; }
+.tarjeta { background: var(--cell); border: 1px solid var(--grid); border-left: 3px solid var(--pl); border-radius: .6em; }
+.tarjeta.pronto { border-left-color: color-mix(in srgb, var(--pl) 30%, var(--grid)); }
+.tarjeta summary { list-style: none; display: grid; grid-template-columns: 1.6em minmax(0, 1fr) 1.1em; gap: .65em;
+  padding: .65em .8em; cursor: pointer; align-items: start; -webkit-tap-highlight-color: transparent; }
+.tarjeta summary::-webkit-details-marker { display: none; }
+.tarjeta .ico { width: 1.5em; height: 1.5em; margin-top: .2em; fill: none; stroke: var(--pl); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tarjeta.pronto .ico { stroke: var(--muted); }
+.tarjeta .txt { display: grid; gap: .08em; min-width: 0; }
+.tarjeta .est { font: 700 .74em var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--pl); }
+.tarjeta.pronto .est { color: var(--muted); }
+.tarjeta .txt b { font-size: 1.07em; font-weight: 700; }
+.tarjeta .ben { color: var(--muted); font-size: .93em; line-height: 1.35; }
+.tarjeta .chev { color: var(--muted); text-align: center; transition: transform .2s; }
+.tarjeta details[open] .chev { transform: rotate(180deg); }
+.tarjeta .det { margin: 0; padding: 0 .8em .7em 3.28em;   /* 3.05em del resumen, a .93em de letra */ font-size: .93em; line-height: 1.4; color: color-mix(in srgb, var(--fg) 85%, var(--bg)); }
+.tarjeta .accion { display: inline-flex; gap: .4em; margin: -.15em 0 .65em 3.28em; padding: .35em .85em; border-radius: 999px;
+  border: 1px solid var(--pl); background: color-mix(in srgb, var(--pl) 14%, transparent); color: var(--fg);
+  text-decoration: none; font-weight: 600; font-size: .93em; }
+.tarjeta .accion i { font-style: normal; color: var(--pl); }
+
+.portal .perfil { margin-top: .5em; }
+@media (prefers-reduced-motion: reduce) { .tarjeta .chev, .hero .entra, html:has(.portal) { transition: none; } }

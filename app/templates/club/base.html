@@ -30,6 +30,7 @@
     {% elif hoja != "puerta" %}
       <a class="btn-dir" href="{{ url_entrar(entrar_sig or "") }}">{{ como_entrar() }} <span>→</span></a>
     {% endif %}
+    {% block barra %}{% endblock %}
   </header>
 
   {% block contenido %}{% endblock %}
@@ -45,7 +46,7 @@
       {% else %}
         <a href="{{ inicio or "/club" }}" {% if hoja == "tablero" %}aria-current="page"{% endif %}>Tablero</a>
         {% if verificador_abierto() %}<a href="/verificador" {% if hoja == "verificador" %}aria-current="page"{% endif %}>Verificador</a>{% endif %}
-        <a href="/igv" {% if hoja == "igv" %}aria-current="page"{% endif %}>Calculadora de IGV</a>
+        {% if calculadoras_en_portal or hoja == "igv" %}<a href="/igv" {% if hoja == "igv" %}aria-current="page"{% endif %}>Calculadora de IGV</a>{% endif %}
         <a href="/directorio" {% if hoja == "directorio" %}aria-current="page"{% endif %}>Directorio</a>
         {% if not s %}<a href="{{ url_entrar() }}" {% if hoja == "puerta" %}aria-current="page"{% endif %}>{{ "Ingresar" if identidad_abierta() else "Entrar" }}</a>{% endif %}
       {% endif %}
