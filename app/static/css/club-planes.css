@@ -1,17 +1,20 @@
 /* Club de Contadores — PORTAL POR PLANES (home: club/tablero.html). Movil primero (390 px).
    Familia "Excel Peru Sistemas Pro": tema oscuro de club.css (Grafito / Medianoche / Sepia),
    nunca blanco puro. Cada plan tiene su acento (--pl) y tine el fondo de la pagina.
+   Los planes vienen de la base: un codigo de plan sin color propio usa el acento del tema.
    Medidas en em: respetan A- / A+ del menu. */
 :root {
   --pl-gratis: var(--lv-gratis); --pl-p5: var(--lv-cuenta); --pl-p15: #b48cff; --pl-p55: var(--lv-premium);
   --pl-display: "Archivo", "Arial Narrow", system-ui, sans-serif;
+  --rail-h: 0px;                      /* alto del menu de vista cuando va pegado abajo (movil) */
 }
 :root[data-tema="tinta"] { --pl-p15: #ff8fcf; }
 :root[data-tema="sepia"] { --pl-p15: #d891c7; }
-.pl-gratis { --pl: var(--pl-gratis); }
-.pl-p5     { --pl: var(--pl-p5); }
-.pl-p15    { --pl: var(--pl-p15); }
-.pl-p55    { --pl: var(--pl-p55); }
+.pl-tabs a, .pl-franja > div, .plan { --pl: var(--accent); }
+.pl-tabs .pl-gratis, .pl-franja .pl-gratis, .plan.pl-gratis { --pl: var(--pl-gratis); }
+.pl-tabs .pl-p5,     .pl-franja .pl-p5,     .plan.pl-p5     { --pl: var(--pl-p5); }
+.pl-tabs .pl-p15,    .pl-franja .pl-p15,    .plan.pl-p15    { --pl: var(--pl-p15); }
+.pl-tabs .pl-p55,    .pl-franja .pl-p55,    .plan.pl-p55    { --pl: var(--pl-p55); }
 
 /* Tinte de fondo segun el plan que se esta viendo (body[data-plan] lo pone el JS). */
 body:has(.portal) { --pl-actual: var(--pl-gratis); }
@@ -23,9 +26,9 @@ html:has(.portal), body:has(.portal), body:has(.portal) .app, body:has(.portal) 
   background: var(--tinte); transition: background .25s;
 }
 
-/* --- Cabecera fija: marca + 4 pestanas + franja del plan --- */
+/* --- Cabecera fija: marca + pestanas + franja del plan --- */
 .top:has(.pl-tabs) { row-gap: 8px; padding-bottom: 0; }
-.pl-tabs { flex: 1 0 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.pl-tabs { flex: 1 0 100%; display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 4px; }
 .pl-tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
   min-height: 46px; padding: 4px 2px; text-decoration: none; color: var(--muted);
   background: var(--cell); border: 1px solid var(--grid); border-bottom: 3px solid color-mix(in srgb, var(--pl) 40%, transparent);
@@ -35,19 +38,20 @@ html:has(.portal), body:has(.portal), body:has(.portal) .app, body:has(.portal) 
 .pl-tabs a[aria-selected="true"] { background: color-mix(in srgb, var(--pl) 24%, var(--cell)); border-color: var(--pl); color: var(--fg); }
 .pl-tabs a[aria-selected="true"] b { color: var(--pl); }
 .pl-franja { flex: 1 0 100%; margin-inline: -16px; }
-.pl-franja > div { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+.pl-franja > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
   padding: 6px 16px; background: var(--pl); color: var(--bg); font-weight: 600; font-size: 1.05em; }
 .pl-franja > div[hidden] { display: none; }
 .pl-franja b { font-weight: 800; }
 .pl-franja i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bg); margin-right: 7px; }
-.pl-franja a { color: var(--bg); text-decoration: none; font-weight: 700; border: 1px solid var(--bg); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
-@media (max-width: 520px) {
+.pl-franja em { font-style: normal; font-weight: 500; font-size: .92em; text-align: right; }
+@media (max-width: 560px) {
+  :root { --rail-h: calc(35px + env(safe-area-inset-bottom, 0px)); }
   .top:has(.pl-tabs) .marca span { display: none; }
   .top:has(.pl-tabs) .btn-dir[href="/directorio"] { display: none; }   /* sigue en las pestanas de abajo */
 }
 
 /* --- Cuerpo --- */
-.portal { font-size: calc(var(--fs, 12px) * 1.17); display: grid; gap: 1em; padding-bottom: 1.5em; color: var(--fg); }
+.portal { font-size: calc(var(--fs, 12px) * 1.17); display: grid; gap: 1.1em; padding-bottom: 1.5em; color: var(--fg); }
 .portal [hidden] { display: none !important; }
 .portal a { color: inherit; }
 .pl-oferta { margin: 0; padding: .55em .85em; border-radius: .6em; font-size: .93em; line-height: 1.35;
@@ -58,9 +62,10 @@ html:has(.portal), body:has(.portal), body:has(.portal) .app, body:has(.portal) 
 .portal .aviso-activar i { font-style: normal; font-weight: 700; color: var(--warn); margin-left: .4em; }
 .plan { display: grid; gap: 1em; }
 
-/* GRATIS: titular, una linea, boton grande, foto al lado, cifra chica */
+/* GRATIS: titular, una linea, foto al lado, cifra chica */
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) 38%; column-gap: .5em;
-  grid-template-areas: "hola hola" "h1 foto" "linea foto" "entra entra" "cifra cifra"; align-items: end; }
+  grid-template-areas: "hola hola" "h1 foto" "linea foto" "cifra cifra"; align-items: end; }
+.hero:not(:has(.foto)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "hola" "h1" "linea" "cifra"; }
 .hero .hola { grid-area: hola; margin: 0 0 .4em; color: var(--muted); }
 .hero h1 { grid-area: h1; margin: 0; font: 900 3.5em/.86 var(--pl-display); font-stretch: 72%; letter-spacing: -.01em; }
 .hero h1 span { display: block; }
@@ -68,48 +73,64 @@ html:has(.portal), body:has(.portal), body:has(.portal) .app, body:has(.portal) 
 .hero .linea { grid-area: linea; margin: .7em 0 0; font-size: 1.02em; line-height: 1.4; color: color-mix(in srgb, var(--fg) 85%, var(--bg)); }
 .hero .foto { grid-area: foto; align-self: stretch; display: flex; align-items: flex-end; justify-content: center; min-height: 13em; }
 .hero .foto img { width: 100%; height: auto; max-height: 19em; object-fit: contain; object-position: bottom; }
-.hero .foto.vacia { border: 1px dashed var(--faint); border-radius: .8em; }
-.hero .entra { grid-area: entra; display: flex; align-items: center; justify-content: center; margin-top: .9em; min-height: 3.4em;
-  background: var(--pl); color: var(--bg); text-decoration: none; border-radius: .5em;
-  font: 900 1.55em var(--pl-display); font-stretch: 92%; letter-spacing: .05em;
-  box-shadow: 0 12px 28px -12px var(--pl); transition: transform .15s; }
-.hero .entra:active { transform: translateY(1px); }
-.hero .cifra { grid-area: cifra; margin: .6em 0 0; text-align: center; font: 500 .82em var(--mono); color: var(--muted); }
-@media (min-width: 700px) {
-  .hero { grid-template-columns: minmax(0, 1fr) 30%; grid-template-areas: "hola foto" "h1 foto" "linea foto" "entra foto" "cifra foto"; }
-  .hero .entra { justify-self: start; padding-inline: 2.2em; }
-  .hero .cifra { text-align: left; }
-}
+.hero .cifra { grid-area: cifra; margin: .9em 0 0; padding-top: .7em; border-top: 1px solid var(--grid);
+  font: 500 .82em var(--mono); color: var(--muted); }
+@media (min-width: 700px) { .hero { grid-template-columns: minmax(0, 1fr) 30%; } }
 
-/* Planes de pago: nombre y precio + boton a WhatsApp */
-.plan-cab { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25em .8em; align-items: center; }
-.plan-cab h2 { margin: 0; font: 900 2.3em/1 var(--pl-display); font-stretch: 80%; color: var(--pl); }
-.plan-cab .incluye { grid-column: 1; font-size: .92em; color: var(--muted); text-decoration: underline dotted; text-underline-offset: 3px; }
-.plan-cab .quiero { grid-column: 2; grid-row: 1 / span 2; background: var(--pl); color: var(--bg); text-decoration: none;
-  font-weight: 800; padding: .8em 1em; border-radius: .5em; white-space: nowrap; }
-.plan-cab .quiero i { font-style: normal; }
+/* Planes de pago: precio grande, para que sirve y una linea */
+.plan-cab { display: grid; gap: .35em; }
+.plan-cab .precio { margin: 0; color: var(--muted); font: 500 1.02em var(--sans); }
+.plan-cab .precio b { font: 900 3.1em/.9 var(--pl-display); font-stretch: 78%; color: var(--pl); margin-right: .12em; }
+.plan-cab h2 { margin: 0; font: 900 2.1em/1 var(--pl-display); font-stretch: 80%; text-wrap: balance; }
+.plan-cab .linea { margin: .2em 0 0; font-size: 1.02em; line-height: 1.4; color: color-mix(in srgb, var(--fg) 85%, var(--bg)); }
 
-/* Tarjetas compactas: estado, titulo, una linea, accion. El detalle se abre al tocar. */
-.tarjetas { list-style: none; margin: 0; padding: 0; display: grid; gap: .5em; }
-.tarjeta { background: var(--cell); border: 1px solid var(--grid); border-left: 3px solid var(--pl); border-radius: .6em; }
-.tarjeta.pronto { border-left-color: color-mix(in srgb, var(--pl) 30%, var(--grid)); }
-.tarjeta summary { list-style: none; display: grid; grid-template-columns: 1.6em minmax(0, 1fr) 1.1em; gap: .65em;
-  padding: .65em .8em; cursor: pointer; align-items: start; -webkit-tap-highlight-color: transparent; }
-.tarjeta summary::-webkit-details-marker { display: none; }
-.tarjeta .ico { width: 1.5em; height: 1.5em; margin-top: .2em; fill: none; stroke: var(--pl); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.tarjeta.pronto .ico { stroke: var(--muted); }
-.tarjeta .txt { display: grid; gap: .08em; min-width: 0; }
-.tarjeta .est { font: 700 .74em var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--pl); }
-.tarjeta.pronto .est { color: var(--muted); }
-.tarjeta .txt b { font-size: 1.07em; font-weight: 700; }
-.tarjeta .ben { color: var(--muted); font-size: .93em; line-height: 1.35; }
-.tarjeta .chev { color: var(--muted); text-align: center; transition: transform .2s; }
-.tarjeta details[open] .chev { transform: rotate(180deg); }
-.tarjeta .det { margin: 0; padding: 0 .8em .7em 3.28em;   /* 3.05em del resumen, a .93em de letra */ font-size: .93em; line-height: 1.4; color: color-mix(in srgb, var(--fg) 85%, var(--bg)); }
-.tarjeta .accion { display: inline-flex; gap: .4em; margin: -.15em 0 .65em 3.28em; padding: .35em .85em; border-radius: 999px;
+/* Tarjetas: icono, titulo, beneficio, requisito, imagen o video (si hay) y boton (si hay). */
+.tarjetas { list-style: none; margin: 0; padding: 0; display: grid; gap: .55em; }
+.tarjeta { display: grid; grid-template-columns: 1.7em minmax(0, 1fr); gap: .7em; padding: .8em .85em;
+  background: var(--cell); border: 1px solid var(--grid); border-left: 3px solid var(--pl); border-radius: .6em; }
+.tarjeta .ico { width: 1.6em; height: 1.6em; margin-top: .1em; fill: none; stroke: var(--pl); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tarjeta .txt { display: grid; gap: .3em; min-width: 0; }
+.tarjeta h3 { margin: 0; font: 700 1.1em/1.2 var(--sans); }
+.tarjeta .ben { margin: 0; color: color-mix(in srgb, var(--fg) 82%, var(--bg)); font-size: .97em; line-height: 1.4; }
+.tarjeta .nota { margin: 0; padding-left: .7em; border-left: 2px solid color-mix(in srgb, var(--pl) 55%, transparent);
+  color: var(--muted); font-size: .88em; line-height: 1.35; }
+.tarjeta .medio { display: block; width: 100%; max-height: 14em; object-fit: cover; border-radius: .5em; margin-top: .25em;
+  border: 1px solid var(--grid); background: var(--cell-2); }
+.tarjeta .acciones { margin: .2em 0 0; display: flex; flex-wrap: wrap; gap: .5em; }
+.tarjeta .accion { display: inline-flex; gap: .4em; padding: .38em .9em; border-radius: 999px;
   border: 1px solid var(--pl); background: color-mix(in srgb, var(--pl) 14%, transparent); color: var(--fg);
   text-decoration: none; font-weight: 600; font-size: .93em; }
 .tarjeta .accion i { font-style: normal; color: var(--pl); }
+.tarjeta .accion.sec { border-color: var(--grid); background: transparent; color: var(--muted); }
+/* Lo heredado del plan anterior va mas sobrio: lo que destaca es lo que este plan suma. */
+.plan h3.incluye { margin: .5em 0 -.3em; font: 600 .82em var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.plan h3.incluye a { text-decoration: none; border-bottom: 1px dotted var(--faint); }
+.tarjetas.heredadas .tarjeta { border-left-color: color-mix(in srgb, var(--pl) 30%, var(--grid)); background: color-mix(in srgb, var(--cell) 70%, transparent); }
+.tarjetas.heredadas .ico { stroke: var(--muted); }
+
+/* --- Boton principal del plan: uno solo, fijo abajo --- */
+/* El espacio para el boton fijo va DESPUES del pie (pestanas de hojas), para que no lo tape. */
+body:has(.portal.js) .app { padding-bottom: calc(var(--rail-h) + 6.4em); }
+.cta-plan { display: grid; }
+.cta-plan a { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 3.3em; padding: .3em 1em;
+  background: var(--pl); color: var(--bg); text-decoration: none; border-radius: .55em;
+  font: 900 1.3em/1.1 var(--pl-display); font-stretch: 92%; letter-spacing: .02em;
+  box-shadow: 0 10px 26px -12px var(--pl); transition: transform .15s; }
+.cta-plan a:active { transform: translateY(1px); }
+.portal.js .cta-plan { position: fixed; left: 0; right: 0; bottom: var(--rail-h); z-index: 4; padding: .6em 16px .65em;
+  background: linear-gradient(180deg, transparent, var(--tinte, var(--bg)) 38%); }
+.portal.js .cta-plan a { width: 100%; max-width: 34em; margin-inline: auto; }
+
+/* --- Lo que viene: diseno propio, distinto al resto (no es una herramienta ni un plan) --- */
+.futuro { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1em; align-items: center;
+  margin-top: .8em; padding: 1.5em 1.1em 1.25em; border-radius: 0 1.6em 0 1.6em; overflow: hidden;
+  background: repeating-linear-gradient(135deg, transparent 0 14px, color-mix(in srgb, var(--fg) 3%, transparent) 14px 15px), var(--cell-2); }
+.futuro::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 5px;
+  background: linear-gradient(90deg, var(--pl-gratis) 0 25%, var(--pl-p5) 25% 50%, var(--pl-p15) 50% 75%, var(--pl-p55) 75%); }
+.futuro .mas { display: grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: 50%;
+  font: 300 2.6em/1 var(--pl-display); color: var(--fg); border: 1px solid var(--faint); padding-bottom: .08em; }
+.futuro h2 { margin: 0; font: 800 1.3em/1.15 var(--pl-display); font-stretch: 112%; letter-spacing: -.01em; text-wrap: balance; }
+.futuro p { margin: .5em 0 0; color: var(--muted); font-size: .95em; line-height: 1.4; }
 
 .portal .perfil { margin-top: .5em; }
-@media (prefers-reduced-motion: reduce) { .tarjeta .chev, .hero .entra, html:has(.portal) { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .cta-plan a, html:has(.portal) { transition: none; } }

@@ -1,0 +1,253 @@
+"""
+Planes del Club: la escalera gratis -> p5 -> p15 -> p55.
+
+PRECIOS, LIMITES, TEXTOS DE LOS PLANES Y DE LA OFERTA Y NUMEROS DE PAGO viven en la base
+(sql/alter_v18_planes.sql: club_plan, club_plan_limite, club_plan_herramienta, club_config).
+Aqui NO hay ninguna cifra de negocio.
+
+Lo unico que decide el codigo es si una herramienta esta CONSTRUIDA Y ABIERTA (HERRAMIENTAS):
+una fila de club_plan_herramienta cuya herramienta no esta lista no se muestra. El portal
+solo ensena lo que funciona; lo no listo no aparece.
+
+Lectura con cache en memoria de 60 s (un cambio en la base se ve en menos de un minuto).
+Si las tablas no existen todavia, o no hay base, el portal cae a un RESPALDO minimo: solo
+Nuevos Negocios, sin precios ni oferta.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import re
+import time
+from datetime import date, datetime, timedelta, timezone
+from urllib.parse import quote
+
+from . import db
+
+log = logging.getLogger("uvicorn.error")
+LIMA = timezone(timedelta(hours=-5))   # el Peru no cambia de hora; evita depender de tzdata
+CACHE_SEG = 60
+
+# Interruptores de lo que aun no existe dentro del Club (se abren cuando se construya).
+DISTRITOS_ABIERTO = os.getenv("CLUB_DISTRITOS_ABIERTO", "0").strip() == "1"   # distritos adicionales (Fase 4)
+BUZON_ABIERTO = os.getenv("CLUB_BUZON_ABIERTO", "1").strip() == "1"           # buzon SUNAT y SUNAFIL
+
+
+def _verificador_abierto() -> bool:
+    from . import verificador
+    return verificador.ABIERTO
+
+
+def _sire_abierto() -> bool:
+    from . import sire
+    return sire.ABIERTO
+
+
+# Lo que el codigo sabe de cada herramienta: su icono, si esta lista y a donde lleva su boton.
+#   lista   : funcion (config) -> bool. False = la tarjeta no aparece en ningun plan.
+#   url     : destino del boton de la tarjeta ("" = sin boton propio; queda el boton del plan).
+#             {nn_url} lo rellena el portal; "config:clave" toma el valor de club_config.
+#   cuenta  : True = pide sesion (sin sesion, el boton lleva a entrar).
+HERRAMIENTAS = {
+    "nn":           {"icono": "chart",  "lista": lambda c: True, "url": "{nn_url}", "cuenta": True},
+    "ficha_ruc":    {"icono": "search", "lista": lambda c: enlace_ok(c.get("ficha_ruc_url")), "url": "config:ficha_ruc_url"},
+    "nn_distritos": {"icono": "pin",    "lista": lambda c: DISTRITOS_ABIERTO, "url": ""},
+    "verificador":  {"icono": "shield", "lista": lambda c: _verificador_abierto(), "url": "/verificador"},
+    "sire":         {"icono": "grid",   "lista": lambda c: _sire_abierto(), "url": "/sire"},
+    "buzon":        {"icono": "inbox",  "lista": lambda c: BUZON_ABIERTO, "url": ""},
+}
+
+# Textos fijos de la pantalla (no son precios, limites ni oferta).
+TEXTOS = {
+    "al_mes": "al mes",
+    "plan": "Plan",
+    "hola": "Hola, {nombre}",
+    "cifra": "{n} negocios nuevos en {lugar} · {mes}",
+    "foto_alt": "Duilio Restuccia, del Club de Contadores",
+    "incluye": "Incluye todo lo del plan {plan}",
+    "ver_video": "Ver video",
+    "ver_distrito": "Ver mi distrito",
+    "wa_msg": "Hola, quiero el plan {plan} del Club de Contadores.",
+}
+
+# Respaldo si no hay base o faltan las tablas: solo lo gratuito, sin precios ni oferta.
+RESPALDO = {
+    "planes": [{"codigo": "gratis", "orden": 10, "nombre": "Gratis", "para_que": "", "precio_mensual": 0,
+                "precio_anual": None, "titular": "NUEVOS NEGOCIOS GRATIS",
+                "linea": "Los negocios nuevos de tu distrito, cada mes. Descarga el Excel.",
+                "boton": "Quiero mis nuevos negocios"}],
+    "limites": {"gratis": {"nn_distritos": 1}},
+    "herramientas": [{"plan_codigo": "gratis", "herramienta": "nn", "orden": 10, "titulo": "Nuevos Negocios",
+                      "beneficio": "Quiénes se inscribieron en tu distrito este mes.", "nota": "",
+                      "boton": "Ver mi distrito", "imagen": "", "video": ""}],
+    "config": {},
+    "respaldo": True,
+}
+
+_cache: dict = {"t": 0.0, "datos": None}
+
+
+def enlace_ok(url: str | None) -> bool:
+    """Solo rutas propias (/static/..., /ruta) o enlaces https. Nada de javascript: ni data:."""
+    u = (url or "").strip()
+    return bool(re.match(r"^(/(?!/)|https://)[^\s\"'<>]+$", u))
+
+
+def invalidar() -> None:
+    _cache["t"] = 0.0
+
+
+async def cargar() -> dict:
+    """Planes activos, limites, herramientas por plan y parametros. Cache de 60 s."""
+    ahora = time.monotonic()
+    if _cache["datos"] is not None and ahora - _cache["t"] < CACHE_SEG:
+        return _cache["datos"]
+    datos = RESPALDO
+    if not db.demo_mode() and db._pool is not None:
+        try:
+            async with db._pool.acquire() as con:
+                planes = [dict(r) for r in await con.fetch(
+                    "SELECT codigo, orden, nombre, para_que, precio_mensual, precio_anual, titular, linea, boton "
+                    "FROM club_plan WHERE activo ORDER BY orden")]
+                limites: dict[str, dict] = {}
+                for r in await con.fetch("SELECT plan_codigo, clave, valor FROM club_plan_limite"):
+                    limites.setdefault(r["plan_codigo"], {})[r["clave"]] = r["valor"]
+                herr = [dict(r) for r in await con.fetch(
+                    "SELECT plan_codigo, herramienta, orden, titulo, beneficio, nota, boton, imagen, video "
+                    "FROM club_plan_herramienta WHERE activo ORDER BY orden, id")]
+                config = {r["clave"]: r["valor"] for r in await con.fetch("SELECT clave, valor FROM club_config")}
+            if planes:
+                datos = {"planes": planes, "limites": limites, "herramientas": herr, "config": config, "respaldo": False}
+            else:
+                log.error("planes: club_plan no tiene planes activos; el portal usa el respaldo")
+        except Exception as e:   # tablas sin crear (falta correr alter_v18) o base caida
+            log.error("planes: no pude leer las tablas de planes (%s); el portal usa el respaldo", e)
+    _cache.update(t=ahora, datos=datos)
+    return datos
+
+
+def _num(v) -> str:
+    """5 -> '5'; 5.50 -> '5.50'. Sin decimales cuando el valor es entero."""
+    f = float(v or 0)
+    return str(int(f)) if f == int(f) else f"{f:.2f}"
+
+
+def limites_de(datos: dict, codigo: str) -> dict:
+    """Limites efectivos de un plan: los propios y, lo que no tenga, heredado de los planes anteriores."""
+    out: dict = {}
+    for p in datos["planes"]:
+        out.update(datos["limites"].get(p["codigo"], {}))
+        if p["codigo"] == codigo:
+            break
+    return out
+
+
+def herramientas_de(datos: dict, codigo: str) -> list[dict]:
+    """Herramientas que tiene un plan: las suyas y las heredadas. Si un plan superior trae su
+    propia fila de una herramienta, reemplaza a la heredada. Solo las que estan LISTAS."""
+    cfg = datos["config"]
+    por_clave: dict[str, dict] = {}
+    for p in datos["planes"]:
+        for h in datos["herramientas"]:
+            if h["plan_codigo"] != p["codigo"]:
+                continue
+            reg = HERRAMIENTAS.get(h["herramienta"])
+            if reg and reg["lista"](cfg):
+                por_clave[h["herramienta"]] = {**h, "propia": p["codigo"] == codigo}
+        if p["codigo"] == codigo:
+            break
+    return sorted(por_clave.values(), key=lambda h: h["orden"])
+
+
+async def limite(codigo: str, clave: str, por_defecto: int = 0) -> int:
+    """Un limite de un plan (heredado si no lo tiene). Para las reglas de acceso."""
+    datos = await cargar()
+    v = limites_de(datos, codigo).get(clave)
+    return int(v) if v is not None else por_defecto
+
+
+async def puede_ver(codigo: str, herramienta: str) -> bool:
+    """True si el plan incluye la herramienta (propia o heredada) y esta lista."""
+    datos = await cargar()
+    return any(h["herramienta"] == herramienta for h in herramientas_de(datos, codigo))
+
+
+def _oferta(cfg: dict, hoy: date) -> str:
+    """Texto de la franja de oferta, o '' si no hay o ya paso su fecha."""
+    texto = (cfg.get("oferta_texto") or "").strip()
+    hasta = (cfg.get("oferta_hasta") or "").strip()
+    if not texto:
+        return ""
+    if hasta:
+        try:
+            if hoy > date.fromisoformat(hasta):
+                return ""
+        except ValueError:
+            log.error("planes: club_config.oferta_hasta no es una fecha AAAA-MM-DD: %r", hasta)
+    return texto
+
+
+def _medio(url: str, extensiones: tuple[str, ...]) -> bool:
+    return enlace_ok(url) and url.lower().split("?")[0].endswith(extensiones)
+
+
+def armar_portal(datos: dict, iconos: dict, *, nn_url: str, con_sesion: bool, entrar: str,
+                 cta_entrar: str, registro: str, hoy: date | None = None) -> dict:
+    """Lo que pinta club/tablero.html: planes con sus tarjetas, oferta y seccion de lo que viene."""
+    cfg = datos["config"]
+    hoy = hoy or datetime.now(LIMA).date()
+    wa_num = "".join(c for c in (cfg.get("whatsapp_club") or "") if c.isdigit())
+    planes, previo = [], None
+    for p in datos["planes"]:
+        lim = limites_de(datos, p["codigo"])
+        valores = {"precio": _num(p["precio_mensual"]), **{k: _num(v) for k, v in lim.items()}}
+        if "nn_distritos" in lim:
+            valores["nn_adicionales"] = _num(max(0, int(lim["nn_distritos"]) - 1))
+
+        def fmt(s: str, v=valores) -> str:
+            for k, x in v.items():
+                s = s.replace("{" + k + "}", x)
+            return s
+
+        de_pago = float(p["precio_mensual"]) > 0
+        nombre = fmt(p["nombre"])
+        tarjetas = []
+        for h in herramientas_de(datos, p["codigo"]):
+            reg = HERRAMIENTAS[h["herramienta"]]
+            url = reg["url"]
+            if url.startswith("config:"):
+                url = (cfg.get(url[7:]) or "").strip()
+            url = url.replace("{nn_url}", nn_url)
+            boton = fmt(h["boton"]) if url else ""
+            if url and reg.get("cuenta") and not con_sesion:
+                url, boton = entrar, cta_entrar
+            video = h["video"].strip()
+            tarjetas.append({
+                "herramienta": h["herramienta"], "propia": h["propia"], "titulo": fmt(h["titulo"]),
+                "beneficio": fmt(h["beneficio"]), "nota": fmt(h["nota"]),
+                "url": url if boton else "", "boton": boton, "externa": url.startswith("http"),
+                "imagen": h["imagen"].strip() if _medio(h["imagen"].strip(), (".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif")) else "",
+                "video": video if _medio(video, (".mp4", ".webm")) else "",          # se reproduce en la tarjeta
+                "video_enlace": video if enlace_ok(video) and not _medio(video, (".mp4", ".webm")) else "",
+                "svg": iconos.get(reg["icono"], iconos["doc"]),
+            })
+        # Boton principal del plan. Gratis: a su distrito (con sesion) o a registrarse. De pago: por
+        # ahora al WhatsApp del Club; la pantalla de pago lo reemplaza.
+        if de_pago:
+            destino = (f"https://wa.me/51{wa_num}?text=" + quote(TEXTOS["wa_msg"].format(plan=nombre))) if len(wa_num) == 9 else ""
+        else:
+            destino = nn_url if con_sesion else registro
+        planes.append({
+            "codigo": p["codigo"], "nombre": nombre, "para_que": p["para_que"], "de_pago": de_pago,
+            "precio": valores["precio"], "titular": fmt(p["titular"]), "linea": fmt(p["linea"]),
+            "boton": fmt(p["boton"]), "destino": destino, "externo": destino.startswith("http"),
+            "tarjetas": tarjetas,
+            "incluye": TEXTOS["incluye"].format(plan=previo["nombre"]) if previo else "",
+            "incluye_codigo": previo["codigo"] if previo else "",
+        })
+        previo = planes[-1]
+    futuro = None
+    if (cfg.get("futuro_titulo") or "").strip():
+        futuro = {"titulo": cfg["futuro_titulo"].strip(), "linea": (cfg.get("futuro_linea") or "").strip()}
+    return {"planes": planes, "oferta": _oferta(cfg, hoy), "futuro": futuro, "textos": TEXTOS,
+            "respaldo": datos.get("respaldo", False)}

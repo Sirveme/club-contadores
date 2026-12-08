@@ -302,7 +302,7 @@
   emailEl.addEventListener("blur", guardarEmail);
 
   // WhatsApp es OPCIONAL; el email es obligatorio. `conWa=false` = "Continuar sin
-  // WhatsApp" (avanza igual, 1 distrito). Con WhatsApp válido → hasta 3 distritos.
+  // WhatsApp". Con o sin WhatsApp, el registro gratuito incluye UN distrito.
   function avanzarEtapa3(conWa) {
     err2.hidden = true;
     const email = emailEl.value.trim();
@@ -424,26 +424,12 @@
     setTimeout(() => distEl.focus(), 60);
   }
 
-  // ---- Pantalla de DESBLOQUEO (2º distrito sin WhatsApp) --------------------
+  // ---- Pantalla de LÍMITE (2º distrito: el registro gratuito incluye uno) ----
   function mostrarDesbloqueo() {
     const dn = document.querySelector('[data-stage="lock"] .lock-dist');
-    if (dn) dn.textContent = titleCase(state.distrito) || "otro distrito";
-    const errL = $("#err-lock"); if (errL) errL.hidden = true;
-    const inp = $("#whatsapp-lock"); if (inp) inp.value = "";
+    if (dn) dn.textContent = titleCase(state.distrito) || "Otro distrito";
     goto("lock");
-    setTimeout(() => inp && inp.focus(), 60);
   }
-  // Agregar WhatsApp aquí desbloquea 3 distritos y trae el distrito intentado.
-  $("#btn-desbloquear").addEventListener("click", () => {
-    const errL = $("#err-lock");
-    const wa = ($("#whatsapp-lock").value || "").replace(/\D/g, "");
-    if (!(wa.length === 9 && wa[0] === "9"))
-      return showErr(errL, "El WhatsApp debe tener 9 dígitos y empezar en 9.");
-    state.whatsapp = wa;
-    saveLead({ whatsapp: wa, etapa: 3 });   // sube el límite a 3
-    stage3Init = false;
-    goto(3);   // reintenta el distrito: ahora el gate lo permite y lo registra
-  });
   // Volver a mi distrito (el que ya tengo): no pierde el acceso.
   $("#btn-lock-volver").addEventListener("click", () => {
     if (state.ultimo) {

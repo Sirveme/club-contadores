@@ -32,9 +32,11 @@ def norm_whatsapp(raw: str | None) -> str | None:
     return d if (len(d) == 9 and d.startswith("9")) else None
 
 
-def limite_distritos(whatsapp: str | None) -> int:
-    """Regla de negocio: 3 distritos si dejó WhatsApp válido; si no, 1."""
-    return 3 if norm_whatsapp(whatsapp) else 1
+async def limite_distritos() -> int:
+    """Distritos del registro gratuito: el límite `nn_distritos` del plan gratis (base de datos).
+    Ya no depende de haber dejado WhatsApp. Los distritos adicionales son de los planes de pago."""
+    from . import planes
+    return max(1, await planes.limite("gratis", "nn_distritos", 1))
 
 
 # --- Datos DEMO (solo cuando no hay DATABASE_URL) ---------------------------
@@ -324,8 +326,8 @@ async def upsert_lead(data: dict) -> dict:
             razon_social  = COALESCE(EXCLUDED.razon_social, inscripciones.razon_social),
             -- REGLA: un RUC = UN distrito. La MISMA sesion (mismo session_id) SI
             -- puede corregirlo (p.ej. si cayo en un distrito vacio y elige otro);
-            -- una sesion DISTINTA no lo pisa (keep-first). Los multiples distritos
-            -- son de la version de pago (S/ 15 c/u), aun no implementada.
+            -- una sesion DISTINTA no lo pisa (keep-first). Los distritos adicionales
+            -- son de los planes de pago (limites en club_plan_limite).
             distrito = CASE WHEN inscripciones.session_id = EXCLUDED.session_id
                             THEN COALESCE(EXCLUDED.distrito, inscripciones.distrito)
                             ELSE COALESCE(inscripciones.distrito, EXCLUDED.distrito) END,
@@ -369,11 +371,12 @@ async def distrito_de_ruc(ruc: str) -> dict | None:
 async def acceso_distrito(ruc: str, ubigeo: str, distrito: str | None) -> dict:
     """GATE de acceso multi-distrito (fuente de verdad: inscripcion_distritos).
 
-    Regla: límite = 3 si la inscripción dejó WhatsApp, 1 si no. Antes de ENTREGAR
-    la data de un distrito, se verifica aquí (backend, no solo el front):
-      - Si ya tiene ese distrito → permitido (no cuenta doble).
+    Regla: el límite es el del plan gratis (club_plan_limite: nn_distritos = 1), para todos.
+    Antes de ENTREGAR la data de un distrito, se verifica aquí (backend, no solo el front):
+      - Si ya tiene ese distrito → permitido (no cuenta doble). Quien consultó varios
+        distritos con la regla anterior conserva los que ya tenía; no puede sumar más.
       - Si es nuevo y hay cupo   → lo registra y permite.
-      - Si es nuevo y no hay cupo → BLOQUEADO (la UI ofrece agregar WhatsApp).
+      - Si es nuevo y no hay cupo → BLOQUEADO (la UI lo devuelve a su distrito).
     Devuelve {ok, limite, usados, ya_tenia, motivo}. En demo o sin RUC, permite
     (no hay identidad que limitar)."""
     ruc = (ruc or "").strip()
@@ -386,7 +389,7 @@ async def acceso_distrito(ruc: str, ubigeo: str, distrito: str | None) -> dict:
     if not insc:
         # Sin inscripción aún (no debería pasar: se crea en etapa 1). No bloquear.
         return {"ok": True, "limite": 1, "usados": 0, "ya_tenia": True, "motivo": None}
-    limite = limite_distritos(insc["whatsapp"])
+    limite = await limite_distritos()
     async with _pool.acquire() as con:
         async with con.transaction():
             ya = await con.fetchval(

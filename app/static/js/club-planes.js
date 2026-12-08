@@ -1,10 +1,12 @@
-/* Portal por planes: pestanas GRATIS | S/ 5 | S/ 15 | S/ 55. Muestra un solo plan, marca la
+/* Portal por planes: una pestana por plan (vienen de la base). Muestra un solo plan, marca la
    pestana y la franja fija, y tine el fondo (body[data-plan]). Sin JS se ven los 4 planes
    seguidos y las pestanas saltan a cada uno. El plan queda en la URL (#plan-p15). */
 (function () {
   const portal = document.querySelector(".portal");
   const lista = document.querySelector(".pl-tabs");
-  if (!portal || !lista) return;
+  if (!portal) return;
+  portal.classList.add("js");            // el boton principal del plan pasa a ir fijo abajo
+  if (!lista) return;                    // un solo plan: no hay pestanas que cambiar
   const tabs = [...lista.querySelectorAll('[role="tab"]')];
   const ids = tabs.map(a => a.dataset.plan);
   const desdeHash = () => (location.hash.match(/^#plan-([\w-]+)$/) || [])[1];

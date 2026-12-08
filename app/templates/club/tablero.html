@@ -1,80 +1,101 @@
 {% extends "club/base.html" %}
 {% set hoja = "tablero" %}
-{# Portal por planes. Todos los textos salen de club_herramientas.py (PORTAL y PLANES). #}
+{# Portal por planes. Planes, precios, limites, oferta y tarjetas salen de la base (app/planes.py);
+   los textos fijos de pantalla, de planes.TEXTOS. Esta plantilla no escribe textos de venta. #}
+{% set tx = portal.textos %}
 {% block titulo %}Club de Contadores · Nuevos Negocios{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=1">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=2">
 {% endblock %}
 
 {% block barra %}
-<nav class="pl-tabs" role="tablist" aria-label="Planes">
-  {% for pl in planes %}
-  <a role="tab" class="pl-{{ pl.id }}" id="tab-{{ pl.id }}" href="#plan-{{ pl.id }}" data-plan="{{ pl.id }}"
-     aria-controls="plan-{{ pl.id }}" aria-selected="{{ 'true' if loop.first else 'false' }}">
-    <b>{{ pl.tab }}</b>{% if pl.tab_sub %}<small>{{ pl.tab_sub }}</small>{% endif %}</a>
+{% if portal.planes|length > 1 %}
+<nav class="pl-tabs" role="tablist" aria-label="Planes" style="--n: {{ portal.planes|length }}">
+  {% for pl in portal.planes %}
+  <a role="tab" class="pl-{{ pl.codigo }}" id="tab-{{ pl.codigo }}" href="#plan-{{ pl.codigo }}" data-plan="{{ pl.codigo }}"
+     aria-controls="plan-{{ pl.codigo }}" aria-selected="{{ 'true' if loop.first else 'false' }}">
+    {% if pl.de_pago %}<b>S/ {{ pl.precio }}</b><small>{{ tx.al_mes }}</small>{% else %}<b>{{ pl.nombre|upper }}</b>{% endif %}</a>
   {% endfor %}
 </nav>
 <div class="pl-franja">
-  {% for pl in planes %}
-  <div class="pl-{{ pl.id }}" data-plan="{{ pl.id }}"{% if not loop.first %} hidden{% endif %}>
-    <span><i aria-hidden="true"></i>Plan <b>{{ pl.nombre }}</b></span>
-    {% if pl.wa %}<a href="{{ pl.wa }}" target="_blank" rel="noopener">{{ portal.quiero }} ↗</a>{% endif %}
+  {% for pl in portal.planes %}
+  <div class="pl-{{ pl.codigo }}" data-plan="{{ pl.codigo }}"{% if not loop.first %} hidden{% endif %}>
+    <span><i aria-hidden="true"></i>{{ tx.plan }} <b>{{ pl.nombre }}</b></span>
+    {% if pl.para_que %}<em>{{ pl.para_que }}</em>{% endif %}
   </div>
   {% endfor %}
 </div>
+{% endif %}
 {% endblock %}
+
+{% macro tarjeta(it, pl) %}
+<li class="tarjeta" data-nombre="{{ it.titulo }}" data-dir="{{ pl.nombre }}">
+  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">{{ it.svg|safe }}</svg>
+  <div class="txt">
+    <h3>{{ it.titulo }}</h3>
+    <p class="ben">{{ it.beneficio }}</p>
+    {% if it.nota %}<p class="nota">{{ it.nota }}</p>{% endif %}
+    {% if it.video %}<video class="medio" controls preload="none" playsinline{% if it.imagen %} poster="{{ it.imagen }}"{% endif %} src="{{ it.video }}"></video>
+    {% elif it.imagen %}<img class="medio" src="{{ it.imagen }}" alt="" loading="lazy">{% endif %}
+    {% if it.url or it.video_enlace %}<p class="acciones">
+      {% if it.url %}<a class="accion" href="{{ it.url }}"{% if it.externa %} target="_blank" rel="noopener"{% endif %}>{{ it.boton }} <i>{{ "↗" if it.externa else "→" }}</i></a>{% endif %}
+      {% if it.video_enlace %}<a class="accion sec" href="{{ it.video_enlace }}" target="_blank" rel="noopener">▶ {{ tx.ver_video }}</a>{% endif %}
+    </p>{% endif %}
+  </div>
+</li>
+{% endmacro %}
 
 {% block contenido %}
 <div class="portal" id="hoja">
-  <p class="pl-oferta">{{ portal.oferta }}</p>
+  {% if portal.oferta %}<p class="pl-oferta">{{ portal.oferta }}</p>{% endif %}
 
   {% if por_activar %}
   <a class="aviso-activar" href="/activar"><b>Crea tu clave</b> para seguir entrando con tu DNI. Tu registro y tu Directorio se conservan. <i>Activar mi cuenta →</i></a>
   {% endif %}
 
-  {% for pl in planes %}
-  <section class="plan pl-{{ pl.id }}" id="plan-{{ pl.id }}" role="tabpanel" aria-labelledby="tab-{{ pl.id }}" data-plan="{{ pl.id }}">
-    {% if not pl.precio %}
+  {% for pl in portal.planes %}
+  {% set propias = pl.tarjetas|selectattr("propia")|list %}
+  {% set heredadas = pl.tarjetas|rejectattr("propia")|list %}
+  <section class="plan pl-{{ pl.codigo }}" id="plan-{{ pl.codigo }}" role="tabpanel" aria-labelledby="tab-{{ pl.codigo }}" data-plan="{{ pl.codigo }}">
+    {% if not pl.de_pago %}
     <div class="hero">
-      {% if s %}<p class="hola">Hola, {{ nombre }}{% if s.distrito %} · {{ s.distrito }}{% endif %}</p>{% endif %}
-      <h1>{% for w in portal.titular %}<span>{{ w }}</span>{% endfor %}</h1>
-      <p class="linea">{{ portal.linea }}</p>
-      <div class="foto{% if not foto %} vacia{% endif %}">
-        {% if foto %}<img src="/static/img/duilio.png" alt="{{ portal.foto_alt }}" loading="eager">{% endif %}
-      </div>
-      <a class="entra" href="{{ nn_url }}">{{ portal.boton_socio if s else portal.boton }}</a>
+      {% if s %}<p class="hola">{{ tx.hola.format(nombre=nombre) }}{% if s.distrito %} · {{ s.distrito }}{% endif %}</p>{% endif %}
+      <h1>{% for w in pl.titular.split() %}<span>{{ w }}</span>{% endfor %}</h1>
+      <p class="linea">{{ pl.linea }}</p>
+      {% if foto %}<div class="foto"><img src="/static/img/duilio.png" alt="{{ tx.foto_alt }}" loading="eager"></div>{% endif %}
       {% if cifra %}<p class="cifra">{{ cifra }}</p>{% endif %}
     </div>
     {% else %}
     <header class="plan-cab">
-      <h2>{{ pl.nombre }}</h2>
-      {% if pl.incluye %}<a class="incluye" href="#plan-{{ pl.incluye_id }}" data-ir="{{ pl.incluye_id }}">{{ pl.incluye }}</a>{% endif %}
-      <a class="quiero" href="{{ pl.wa }}" target="_blank" rel="noopener">{{ portal.quiero }} <i>↗</i></a>
+      <p class="precio"><b>S/ {{ pl.precio }}</b> {{ tx.al_mes }}</p>
+      <h2>{{ pl.titular }}</h2>
+      <p class="linea">{{ pl.linea }}</p>
     </header>
     {% endif %}
 
-    <ul class="tarjetas">
-      {% for it in pl.tarjetas %}
-      <li class="tarjeta {{ it.estado }}" data-nombre="{{ it.titulo }}" data-dir="{{ pl.nombre }}">
-        <details>
-          <summary>
-            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">{{ it.svg|safe }}</svg>
-            <span class="txt">
-              <span class="est">{{ portal.estado[it.estado] }}</span>
-              <b>{{ it.titulo }}</b>
-              <span class="ben">{{ it.ben }}</span>
-            </span>
-            <span class="chev" aria-hidden="true">▾</span>
-          </summary>
-          <p class="det">{{ it.det }}</p>
-        </details>
-        {% if it.url %}<a class="accion" href="{{ it.url }}"{% if it.externa %} target="_blank" rel="noopener"{% endif %}>{{ it.cta }} <i>{{ "↗" if it.externa else "→" }}</i></a>{% endif %}
-      </li>
-      {% endfor %}
-    </ul>
+    {% if propias %}<ul class="tarjetas propias">{% for it in propias %}{{ tarjeta(it, pl) }}{% endfor %}</ul>{% endif %}
+    {% if heredadas %}
+    <h3 class="incluye"><a href="#plan-{{ pl.incluye_codigo }}" data-ir="{{ pl.incluye_codigo }}">{{ pl.incluye }}</a></h3>
+    <ul class="tarjetas heredadas">{% for it in heredadas %}{{ tarjeta(it, pl) }}{% endfor %}</ul>
+    {% endif %}
+
+    {# Un solo boton principal por plan, fijo abajo. #}
+    {% if pl.destino %}
+    <div class="cta-plan"><a href="{{ pl.destino }}"{% if pl.externo %} target="_blank" rel="noopener"{% endif %}>{{ pl.boton }}</a></div>
+    {% endif %}
   </section>
   {% endfor %}
+
+  {% if portal.futuro %}
+  <aside class="futuro" aria-label="{{ portal.futuro.titulo }}">
+    <span class="mas" aria-hidden="true">+</span>
+    <div>
+      <h2>{{ portal.futuro.titulo }}</h2>
+      {% if portal.futuro.linea %}<p>{{ portal.futuro.linea }}</p>{% endif %}
+    </div>
+  </aside>
+  {% endif %}
 
   {# Mi perfil es zona operativa: se conserva tal cual. #}
   {% if s %}
@@ -94,7 +115,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/club-planes.js?v=1"></script>
+<script src="/static/js/club-planes.js?v=2"></script>
 {% if s %}<script>
 document.getElementById("optDir").addEventListener("change", async e => {
   const msg = document.getElementById("optMsg"), cb = e.target;

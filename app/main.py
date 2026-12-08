@@ -319,10 +319,10 @@ async def api_no_listado(payload: dict):
 
 @app.get("/api/negocios")
 async def api_negocios(distrito: str = "", ubigeo: str = "", mes: str = "", ruc: str = ""):
-    # GATE (backend): verifica/registra el distrito contra el límite del lead
-    # (con WhatsApp → 3 distritos, sin WhatsApp → 1). Si ya lo alcanzó, NO entrega
-    # la data: la UI ofrece agregar WhatsApp para desbloquear. Nunca degrada al que
-    # ya tiene acceso a su distrito.
+    # GATE (backend): verifica/registra el distrito contra el límite del registro
+    # gratuito (un distrito; sale de club_plan_limite). Si ya lo alcanzó, NO entrega
+    # la data: la UI lo devuelve a su distrito. Nunca degrada al que ya tiene acceso
+    # a su distrito.
     acc = await db.acceso_distrito(ruc, ubigeo, distrito)
     if not acc["ok"]:
         return {"bloqueado": True, "limite": acc["limite"], "usados": acc["usados"],

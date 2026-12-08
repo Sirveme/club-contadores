@@ -70,8 +70,7 @@
       </label>
 
       <p id="dist-fijo" class="nota-fija" hidden>
-        Este es el distrito que ya consultaste. Puedes cambiarlo para ver otro
-        — con WhatsApp consultas hasta 3 distritos.
+        Este es el distrito que ya consultaste. Tu registro gratuito incluye un distrito.
       </p>
 
       <div id="err1" class="err" hidden></div>
@@ -96,7 +95,7 @@
         <input id="whatsapp" inputmode="tel" maxlength="9" placeholder="967 317 946" autocomplete="off">
       </label>
       <p class="field-help">Si dejas tu WhatsApp te aviso el mismo día que publicamos
-        los negocios del mes, y puedes consultar <b>hasta 3 distritos</b> en lugar de uno.</p>
+        los negocios del mes.</p>
       <p class="field-trust">Solo lo uso para enviarte tu archivo y el aviso mensual.
         No lo comparto ni lo vendo. <a href="#" id="lnk-legal">Política de privacidad</a>.</p>
 
@@ -165,23 +164,14 @@
       </div>
     </section>
 
-    <!-- DESBLOQUEO — al intentar un 2º distrito sin WhatsApp (no quita el que ya tiene) -->
+    <!-- LÍMITE — al intentar un 2º distrito (no quita el que ya tiene) -->
     <section class="stage" data-stage="lock">
       <div class="lock-box">
-        <div class="lock-ico">🔓</div>
-        <h2 class="step-title">Consulta hasta 3 distritos</h2>
-        <p class="step-sub">Ya tienes acceso a tu primer distrito. Para consultar
-          <b><span class="lock-dist">otro distrito</span></b> (y hasta 3 en total),
-          déjanos tu WhatsApp — así también te avisamos el mismo día que publicamos
-          los negocios del mes.</p>
-        <label class="field">
-          <span>WhatsApp</span>
-          <input id="whatsapp-lock" inputmode="tel" maxlength="9" placeholder="967 317 946" autocomplete="off">
-        </label>
-        <p class="field-trust">Solo lo uso para tu archivo y el aviso mensual. No lo comparto ni lo vendo.</p>
-        <div id="err-lock" class="err" hidden></div>
-        <button class="cta" id="btn-desbloquear">Agregar WhatsApp y ver este distrito</button>
-        <button class="ghost" id="btn-lock-volver">← Volver a mi distrito</button>
+        <div class="lock-ico">📍</div>
+        <h2 class="step-title">Tu registro incluye un distrito</h2>
+        <p class="step-sub">Ya tienes acceso a tu distrito, y lo conservas.
+          <b><span class="lock-dist">Otro distrito</span></b> no entra en el registro gratuito.</p>
+        <button class="cta" id="btn-lock-volver">← Volver a mi distrito</button>
       </div>
     </section>
 
@@ -229,6 +219,6 @@
       demo: {{ 'true' if demo else 'false' }}
     };
   </script>
-  <script src="/static/js/app.js?v=12"></script>
+  <script src="/static/js/app.js?v=13"></script>
 </body>
 </html>
