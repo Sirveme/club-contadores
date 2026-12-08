@@ -60,7 +60,7 @@ def destino_cta(request: Request, plan: str, planes_venta: list[dict]) -> str:
 async def planes_venta() -> tuple[list[dict], str]:
     """Planes de pago que traen el Conversor, con lo que incluyen hoy, y la franja de oferta vigente."""
     portal = planes.armar_portal(await planes.cargar(), ICONOS, nn_url="", con_sesion=True, entrar="",
-                                 cta_entrar="", registro="")
+                                 registro="")
     return ([p for p in portal["planes"] if p["de_pago"] and any(t["herramienta"] == "sire" for t in p["tarjetas"])],
             portal["oferta"])
 

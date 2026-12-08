@@ -6,6 +6,26 @@
   const lista = document.querySelector(".pl-tabs");
   if (!portal) return;
   portal.classList.add("js");            // el boton principal del plan pasa a ir fijo abajo
+
+  // La barra fija de abajo repite el boton de la cabecera del plan: solo aparece cuando ese boton
+  // sale de pantalla (queda detras de la cabecera fija o mas arriba). La clase va en la seccion del plan.
+  const botones = [...portal.querySelectorAll(".plan .cta-cab a")];
+  if (botones.length && "IntersectionObserver" in window) {
+    const top = document.querySelector(".top");
+    let obs, ancho = 0, espera;
+    const vigilar = () => {
+      if (innerWidth === ancho) return;  // el alto de la cabecera solo cambia con el ancho
+      ancho = innerWidth;
+      if (obs) obs.disconnect();
+      obs = new IntersectionObserver(es => es.forEach(e =>
+        e.target.closest(".plan").classList.toggle("cta-fuera", !e.isIntersecting)),
+        { rootMargin: `-${top ? top.offsetHeight : 0}px 0px 0px 0px` });
+      botones.forEach(a => obs.observe(a));
+    };
+    vigilar();
+    addEventListener("resize", () => { clearTimeout(espera); espera = setTimeout(vigilar, 150); });
+  }
+
   if (!lista) return;                    // un solo plan: no hay pestanas que cambiar
   const tabs = [...lista.querySelectorAll('[role="tab"]')];
   const ids = tabs.map(a => a.dataset.plan);

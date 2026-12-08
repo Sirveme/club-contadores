@@ -583,7 +583,7 @@ async def club_tablero(request: Request, t: str = ""):
     from . import suscripciones
     mi_plan = await suscripciones.plan_de(s["persona_id"]) if s and s.get("persona_id") else None
     portal = planes_mod.armar_portal(await planes_mod.cargar(), ICONOS, nn_url=nn_url, con_sesion=bool(s),
-                                     entrar=entrar, cta_entrar=como_entrar(), registro=_url_registro(home),
+                                     entrar=entrar, registro=_url_registro(home),
                                      mi_plan=mi_plan)
     cifra = portal["textos"]["cifra"].format(
         n=f"{nn['total']:,}", lugar=s["distrito"] if s and s.get("distrito") else "el Perú", mes=nn["mes_dato"]) if nn else ""
@@ -605,8 +605,7 @@ async def muro_de_plan(request: Request, herramienta: str, s: dict | None, statu
     from . import suscripciones
     datos = await planes_mod.cargar()
     minimo = await suscripciones.plan_minimo(herramienta)
-    portal = planes_mod.armar_portal(datos, ICONOS, nn_url="", con_sesion=bool(s), entrar="", cta_entrar="",
-                                     registro="")
+    portal = planes_mod.armar_portal(datos, ICONOS, nn_url="", con_sesion=bool(s), entrar="", registro="")
     plan = next((p for p in portal["planes"] if minimo and p["codigo"] == minimo["codigo"]), None)
     tarjeta = next((t for t in (plan or {}).get("tarjetas", []) if t["herramienta"] == herramienta), None)
     mi_plan = await suscripciones.plan_de(s["persona_id"]) if s and s.get("persona_id") else None
@@ -627,8 +626,8 @@ async def club_mi_plan(request: Request):
         return RedirectResponse(url_entrar("/mi-plan"), status_code=303)
     datos = await planes_mod.cargar()
     mi_plan = await suscripciones.plan_de(s.get("persona_id"))
-    portal = planes_mod.armar_portal(datos, ICONOS, nn_url="", con_sesion=True, entrar="", cta_entrar="",
-                                     registro="", mi_plan=mi_plan)
+    portal = planes_mod.armar_portal(datos, ICONOS, nn_url="", con_sesion=True, entrar="", registro="",
+                                     mi_plan=mi_plan)
     plan = next((p for p in portal["planes"] if p["codigo"] == mi_plan["codigo"]), None)
     siguiente = next((p for p in portal["planes"] if p["de_pago"] and plan and p["orden"] > plan["orden"]), None)
     historial, buzon = [], None

@@ -46,12 +46,22 @@ html:has(.portal), body:has(.portal), body:has(.portal) .app, body:has(.portal) 
 .pl-franja em { font-style: normal; font-weight: 500; font-size: .92em; text-align: right; }
 @media (max-width: 560px) {
   :root { --rail-h: calc(35px + env(safe-area-inset-bottom, 0px)); }
-  .top:has(.pl-tabs) .marca span { display: none; }
-  .top:has(.pl-tabs) .btn-dir[href="/directorio"] { display: none; }   /* sigue en las pestanas de abajo */
+  body:has(.portal) .top .btn-dir[href="/directorio"] { display: none; }   /* sigue en las pestanas de abajo */
+}
+@media (min-width: 561px) { .pl-franja { margin-right: -54px; } }   /* llega al borde: la barra reserva 54 px al menu de vista */
+/* Escritorio: cabecera y pie alineados con el contenedor centrado del portal (1100 px).
+   992 = 1100 menos los dos margenes de 54 px que la barra recupera con su margen negativo. */
+@media (min-width: 1024px) {
+  body:has(.portal) .app { padding-inline: 54px; }
+  body:has(.portal) .top, body:has(.portal) .pie-hoja { margin-inline: -54px; padding-inline: max(54px, calc((100% - 992px) / 2)); }
+  body:has(.portal) .pl-franja { margin-inline: 0; }
+  body:has(.portal) .top { font-size: calc(var(--fs, 12px) * 1.2); padding-block: 11px; }
 }
 
 /* --- Cuerpo --- */
-.portal { font-size: calc(var(--fs, 12px) * 1.17); display: grid; gap: 1.1em; padding-bottom: 1.5em; color: var(--fg); }
+.portal { font-size: calc(var(--fs, 12px) * 1.17); display: grid; gap: 1.1em; padding-bottom: 1.5em; color: var(--fg);
+  width: 100%; max-width: 1100px; margin-inline: auto; }
+@media (min-width: 1024px) { .portal { font-size: calc(var(--fs, 12px) * 1.34); gap: 1.5em; padding-top: 1.2em; } }
 .portal [hidden] { display: none !important; }
 .portal a { color: inherit; }
 .pl-oferta { margin: 0; padding: .55em .85em; border-radius: .6em; font-size: .93em; line-height: 1.35;
@@ -61,21 +71,37 @@ html:has(.portal), body:has(.portal), body:has(.portal) .app, body:has(.portal) 
 .portal .aviso-activar b { color: var(--fg); }
 .portal .aviso-activar i { font-style: normal; font-weight: 700; color: var(--warn); margin-left: .4em; }
 .plan { display: grid; gap: 1em; }
+/* Enlace directo a un plan (#plan-p5): la pagina queda arriba del todo, con la cabecera del plan a la
+   vista, en vez de esconderla bajo la barra fija. Solo con JS, que es cuando se ve un plan a la vez. */
+.portal.js .plan { scroll-margin-top: 100vh; }
 
-/* GRATIS: titular, una linea, foto al lado, cifra chica */
+/* GRATIS: titular, una linea, boton principal, foto al lado, cifra chica.
+   Celular: el boton cruza todo el ancho y pasa por delante de la foto, justo donde apunta el lapiz. */
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) 38%; column-gap: .5em;
-  grid-template-areas: "hola hola" "h1 foto" "linea foto" "cifra cifra"; align-items: end; }
-.hero:not(:has(.foto)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "hola" "h1" "linea" "cifra"; }
+  grid-template-areas: "hola hola" "h1 foto" "linea foto" "cta cta" "cifra cifra"; align-items: end; }
+.hero:not(:has(.foto)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "hola" "h1" "linea" "cta" "cifra"; }
 .hero .hola { grid-area: hola; margin: 0 0 .4em; color: var(--muted); }
 .hero h1 { grid-area: h1; margin: 0; font: 900 3.5em/.86 var(--pl-display); font-stretch: 72%; letter-spacing: -.01em; }
 .hero h1 span { display: block; }
 .hero h1 span:last-child { color: var(--pl); }
 .hero .linea { grid-area: linea; margin: .7em 0 0; font-size: 1.02em; line-height: 1.4; color: color-mix(in srgb, var(--fg) 85%, var(--bg)); }
-.hero .foto { grid-area: foto; align-self: stretch; display: flex; align-items: flex-end; justify-content: center; min-height: 13em; }
+.hero .foto { grid-column: 2; grid-row: 2 / 5; align-self: stretch; display: flex; align-items: flex-end; justify-content: center; min-height: 13em; }
 .hero .foto img { width: 100%; height: auto; max-height: 19em; object-fit: contain; object-position: bottom; }
 .hero .cifra { grid-area: cifra; margin: .9em 0 0; padding-top: .7em; border-top: 1px solid var(--grid);
   font: 500 .82em var(--mono); color: var(--muted); }
-@media (min-width: 700px) { .hero { grid-template-columns: minmax(0, 1fr) 30%; } }
+.hero .cta-cab { grid-area: cta; position: relative; z-index: 1; }
+/* Tableta y escritorio: dos columnas. Titular, texto y boton a la izquierda; la foto a su lado
+   (la tercera columna es el aire que queda a la derecha). Si la foto es mas alta que el texto, el
+   espacio sobrante va encima del titular: el bloque de texto queda junto, a la altura de la foto. */
+@media (min-width: 700px) {
+  .hero { grid-template-columns: minmax(0, max-content) minmax(10em, 18em) minmax(0, 1fr); column-gap: clamp(1.5em, 5vw, 4.5em);
+    grid-template-rows: auto 1fr auto auto auto;
+    grid-template-areas: "hola hola hola" "h1 foto ." "linea foto ." "cta foto ." "cifra cifra cifra"; }
+  .hero h1 { font-size: clamp(4.4em, 8.4vw, 7.8em); }
+  .hero .linea { max-width: 24em; font-size: 1.15em; }
+  .hero .foto { grid-area: foto; }
+  .hero .foto img { max-height: clamp(19em, 46vw, 32em); }
+}
 
 /* Planes de pago: precio grande, para que sirve y una linea */
 .plan-cab { display: grid; gap: .35em; }
@@ -83,9 +109,19 @@ html:has(.portal), body:has(.portal), body:has(.portal) .app, body:has(.portal) 
 .plan-cab .precio b { font: 900 3.1em/.9 var(--pl-display); font-stretch: 78%; color: var(--pl); margin-right: .12em; }
 .plan-cab h2 { margin: 0; font: 900 2.1em/1 var(--pl-display); font-stretch: 80%; text-wrap: balance; }
 .plan-cab .linea { margin: .2em 0 0; font-size: 1.02em; line-height: 1.4; color: color-mix(in srgb, var(--fg) 85%, var(--bg)); }
+@media (min-width: 700px) {
+  .plan-cab .precio b { font-size: clamp(3.1em, 6vw, 5em); }
+  .plan-cab h2 { font-size: clamp(2.1em, 4.6vw, 3.8em); }
+  .plan-cab .linea { max-width: 34em; font-size: 1.15em; }
+}
 
 /* Tarjetas: icono, titulo, beneficio, requisito, imagen o video (si hay) y boton (si hay). */
-.tarjetas { list-style: none; margin: 0; padding: 0; display: grid; gap: .55em; }
+.tarjetas { list-style: none; margin: 0; padding: 0; display: grid; gap: .9em; }
+@media (min-width: 700px) {
+  .tarjetas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1em; }
+  .tarjeta { padding: 1.1em 1.2em; }
+  .tarjeta .txt { align-content: start; }
+}
 .tarjeta { display: grid; grid-template-columns: 1.7em minmax(0, 1fr); gap: .7em; padding: .8em .85em;
   background: var(--cell); border: 1px solid var(--grid); border-left: 3px solid var(--pl); border-radius: .6em; }
 .tarjeta .ico { width: 1.6em; height: 1.6em; margin-top: .1em; fill: none; stroke: var(--pl); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -108,18 +144,37 @@ html:has(.portal), body:has(.portal), body:has(.portal) .app, body:has(.portal) 
 .tarjetas.heredadas .tarjeta { border-left-color: color-mix(in srgb, var(--pl) 30%, var(--grid)); background: color-mix(in srgb, var(--cell) 70%, transparent); }
 .tarjetas.heredadas .ico { stroke: var(--muted); }
 
-/* --- Boton principal del plan: uno solo, fijo abajo --- */
-/* El espacio para el boton fijo va DESPUES del pie (pestanas de hojas), para que no lo tape. */
+/* --- Boton principal del plan: en la cabecera del plan (.cta-cab) y, repetido, en una barra fija
+   abajo (.cta-plan) que solo aparece cuando el de la cabecera sale de pantalla --- */
+/* El espacio para la barra fija va DESPUES del pie (pestanas de hojas), para que no lo tape. */
 body:has(.portal.js) .app { padding-bottom: calc(var(--rail-h) + 6.4em); }
-.cta-plan { display: grid; }
-.cta-plan a { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 3.3em; padding: .3em 1em;
+.cta-plan, .cta-cab { display: grid; }
+.cta-cab { margin: 1em 0 0; }
+.cta-plan a, .cta-cab a { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 3.3em; padding: .3em 1em;
   background: var(--pl); color: var(--bg); text-decoration: none; border-radius: .55em;
   font: 900 1.3em/1.1 var(--pl-display); font-stretch: 92%; letter-spacing: .02em;
   box-shadow: 0 10px 26px -12px var(--pl); transition: transform .15s; }
-.cta-plan a:active { transform: translateY(1px); }
+.cta-plan a:active, .cta-cab a:active { transform: translateY(1px); }
 .portal.js .cta-plan { position: fixed; left: 0; right: 0; bottom: var(--rail-h); z-index: 4; padding: .6em 16px .65em;
   background: linear-gradient(180deg, transparent, var(--tinte, var(--bg)) 38%); }
 .portal.js .cta-plan a { width: 100%; max-width: 34em; margin-inline: auto; }
+/* Con boton en la cabecera, la barra espera escondida; .cta-fuera la pone club-planes.js. Se esconde
+   de golpe y aparece con una transicion corta. */
+.portal.js .plan:has(.cta-cab) .cta-plan { opacity: 0; visibility: hidden; transform: translateY(60%); }
+.portal.js .plan.cta-fuera .cta-plan { opacity: 1; visibility: visible; transform: none; transition: opacity .2s, transform .2s; }
+/* Tableta y escritorio: el boton de la cabecera no ocupa todo el ancho. */
+@media (min-width: 700px) {
+  .cta-cab { justify-content: start; margin-top: 1.4em; }
+  .cta-cab a { min-width: 15em; padding-inline: 1.8em; }
+}
+/* Escritorio: sin barra fija. Donde no hay boton en la cabecera (Mi plan, plan requerido), el boton
+   va al final de la pagina, a su ancho. */
+@media (min-width: 1024px) {
+  body:has(.portal.js) .app { padding-bottom: 0; }
+  .portal.js .cta-plan { position: static; padding: 0; background: none; justify-content: start; }
+  .portal.js .cta-plan a { width: auto; min-width: 15em; padding-inline: 1.8em; margin: 0; }
+  .portal.js .plan:has(.cta-cab) .cta-plan { display: none; }
+}
 
 /* --- Lo que viene: diseno propio, distinto al resto (no es una herramienta ni un plan) --- */
 .futuro { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1em; align-items: center;
@@ -133,7 +188,7 @@ body:has(.portal.js) .app { padding-bottom: calc(var(--rail-h) + 6.4em); }
 .futuro p { margin: .5em 0 0; color: var(--muted); font-size: .95em; line-height: 1.4; }
 
 .portal .perfil { margin-top: .5em; }
-@media (prefers-reduced-motion: reduce) { .cta-plan a, html:has(.portal) { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .cta-plan a, .cta-cab a, html:has(.portal) { transition: none; } }
 
 /* --- Mi plan en el portal: a la vista siempre; se vuelve aviso cuando faltan pocos dias o ya vencio --- */
 .mi-plan-aviso { --pl: var(--accent); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1em .8em; align-items: center;

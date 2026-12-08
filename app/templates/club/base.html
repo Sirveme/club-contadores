@@ -16,7 +16,7 @@
 <body>
 <div class="app" id="app">
   <header class="top">
-    <a class="marca" href="{{ inicio or "/club" }}" style="text-decoration:none"><b>Club de Contadores</b><span>club.perusistemas.pro</span></a>
+    <a class="marca" href="{{ inicio or "/club" }}" style="text-decoration:none"><b>Club de Contadores</b></a>
     <span class="sp"></span>
     {% if s and s.admin %}<a class="btn-dir" href="/panel/llaves" title="Panel de administración">Panel</a>
       <a class="btn-dir" href="/panel/suscripciones" title="Planes y vencimientos de los socios">Suscripciones</a>{% endif %}
@@ -29,7 +29,7 @@
     {% elif s %}
       <a class="salir" href="/salir">Salir</a>
     {% elif hoja != "puerta" %}
-      <a class="btn-dir" href="{{ url_entrar(entrar_sig or "") }}">{{ como_entrar() }} <span>→</span></a>
+      <a class="btn-dir" href="{{ url_entrar(entrar_sig or "") }}">Ya tengo cuenta</a>
     {% endif %}
     {% block barra %}{% endblock %}
   </header>

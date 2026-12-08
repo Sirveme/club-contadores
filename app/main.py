@@ -947,7 +947,7 @@ async def mi_distrito(request: Request, t: str = ""):
     from .club_herramientas import ICONOS
     from .club import url_portal
     resumen = planes_mod.armar_portal(await planes_mod.cargar(), ICONOS, nn_url="", con_sesion=True, entrar="",
-                                      cta_entrar="", registro="")
+                                      registro="")
     mas_distritos = await suscripciones.plan_minimo("nn_distritos")      # None hasta que existan los distritos adicionales
     wa_sugerencia = _wa_url(PSP_WHATSAPP,
         "Hola, quiero sugerir una herramienta para el Club de Contadores.")

@@ -6,7 +6,7 @@
 {% block titulo %}Club de Contadores · Nuevos Negocios{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=3">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=4">
 {% endblock %}
 
 {% block barra %}
@@ -46,6 +46,10 @@
 </li>
 {% endmacro %}
 
+{# El boton principal del plan. Va en la cabecera del plan y, repetido, en la barra fija de abajo,
+   que solo aparece cuando el de la cabecera sale de pantalla (club-planes.js). #}
+{% macro boton_plan(pl) %}<a href="{{ pl.destino }}"{% if pl.externo %} target="_blank" rel="noopener"{% endif %}>{{ pl.boton }}</a>{% endmacro %}
+
 {% block contenido %}
 <div class="portal" id="hoja"{% if mi_plan and mi_plan.estado != "sin_plan" %} data-inicial="{{ mi_plan.codigo }}"{% endif %}>
   {# Mi plan: siempre a la vista para quien tiene uno; se vuelve aviso cuando faltan pocos dias o ya vencio. #}
@@ -74,6 +78,7 @@
       {% if s %}<p class="hola">{{ tx.hola.format(nombre=nombre) }}{% if s.distrito %} · {{ s.distrito }}{% endif %}</p>{% endif %}
       <h1>{% for w in pl.titular.split() %}<span>{{ w }}</span>{% endfor %}</h1>
       <p class="linea">{{ pl.linea }}</p>
+      {% if pl.destino %}<p class="cta-cab">{{ boton_plan(pl) }}</p>{% endif %}
       {% if foto %}<div class="foto"><img src="/static/img/duilio.png" alt="{{ tx.foto_alt }}" loading="eager"></div>{% endif %}
       {% if cifra %}<p class="cifra">{{ cifra }}</p>{% endif %}
     </div>
@@ -82,6 +87,7 @@
       <p class="precio"><b>S/ {{ pl.precio }}</b> {{ tx.al_mes }}</p>
       <h2>{{ pl.titular }}</h2>
       <p class="linea">{{ pl.linea }}</p>
+      {% if pl.destino %}<p class="cta-cab">{{ boton_plan(pl) }}</p>{% endif %}
     </header>
     {% endif %}
 
@@ -91,10 +97,7 @@
     <ul class="tarjetas heredadas">{% for it in heredadas %}{{ tarjeta(it, pl) }}{% endfor %}</ul>
     {% endif %}
 
-    {# Un solo boton principal por plan, fijo abajo. #}
-    {% if pl.destino %}
-    <div class="cta-plan"><a href="{{ pl.destino }}"{% if pl.externo %} target="_blank" rel="noopener"{% endif %}>{{ pl.boton }}</a></div>
-    {% endif %}
+    {% if pl.destino %}<div class="cta-plan">{{ boton_plan(pl) }}</div>{% endif %}
   </section>
   {% endfor %}
 
@@ -126,7 +129,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/club-planes.js?v=3"></script>
+<script src="/static/js/club-planes.js?v=4"></script>
 {% if s %}<script>
 document.getElementById("optDir").addEventListener("change", async e => {
   const msg = document.getElementById("optMsg"), cb = e.target;

@@ -47,7 +47,7 @@ def datos(**cfg):
 
 def portal(d, con_sesion=False, hoy=date(2026, 12, 8)):
     return planes.armar_portal(d, ICONOS, nn_url="/mi-distrito?t=x", con_sesion=con_sesion, entrar="/ingresar",
-                               cta_entrar="Ingresar", registro="/nuevos-negocios?ref=club", hoy=hoy)
+                               registro="/nuevos-negocios?ref=club", hoy=hoy)
 
 
 def claves(plan):
@@ -141,7 +141,7 @@ class BotonesYOferta(unittest.TestCase):
 
     def test_nuevos_negocios_pide_cuenta(self):
         t = portal(datos())["planes"][0]["tarjetas"][0]
-        self.assertEqual((t["url"], t["boton"]), ("/ingresar", "Ingresar"))
+        self.assertEqual((t["url"], t["boton"]), ("/ingresar", "Ver mi distrito"))   # mismo texto; pasa por el ingreso
         t = portal(datos(), con_sesion=True)["planes"][0]["tarjetas"][0]
         self.assertEqual((t["url"], t["boton"]), ("/mi-distrito?t=x", "Ver mi distrito"))
 

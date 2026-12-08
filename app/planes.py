@@ -47,7 +47,7 @@ def _sire_abierto() -> bool:
 #   lista   : funcion (config) -> bool. False = la tarjeta no aparece en ningun plan.
 #   url     : destino del boton de la tarjeta ("" = sin boton propio; queda el boton del plan).
 #             {nn_url} lo rellena el portal; "config:clave" toma el valor de club_config.
-#   cuenta  : True = pide sesion (sin sesion, el boton lleva a entrar).
+#   cuenta  : True = pide sesion (sin sesion, el mismo boton lleva a entrar).
 HERRAMIENTAS = {
     "nn":           {"icono": "chart",  "lista": lambda c: True, "url": "{nn_url}", "cuenta": True},
     "ficha_ruc":    {"icono": "search", "lista": lambda c: enlace_ok(c.get("ficha_ruc_url")), "url": "config:ficha_ruc_url"},
@@ -218,7 +218,7 @@ def _medio(url: str, extensiones: tuple[str, ...]) -> bool:
 
 
 def armar_portal(datos: dict, iconos: dict, *, nn_url: str, con_sesion: bool, entrar: str,
-                 cta_entrar: str, registro: str, mi_plan: dict | None = None, hoy: date | None = None) -> dict:
+                 registro: str, mi_plan: dict | None = None, hoy: date | None = None) -> dict:
     """Lo que pinta club/tablero.html: planes con sus tarjetas, oferta y seccion de lo que viene."""
     cfg = datos["config"]
     hoy = hoy or datetime.now(LIMA).date()
@@ -248,7 +248,7 @@ def armar_portal(datos: dict, iconos: dict, *, nn_url: str, con_sesion: bool, en
             url = url.replace("{nn_url}", nn_url)
             boton = fmt(h["boton"]) if url else ""
             if url and reg.get("cuenta") and not con_sesion:
-                url, boton = entrar, cta_entrar
+                url = entrar                     # el boton dice lo mismo; sin sesion pasa primero por el ingreso
             video = h["video"].strip()
             tarjetas.append({
                 "herramienta": h["herramienta"], "propia": h["propia"], "titulo": fmt(h["titulo"]),
