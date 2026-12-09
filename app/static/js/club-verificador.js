@@ -213,8 +213,15 @@
 
   // ?ruc=20XXXXXXXXX (p. ej. "Ver más" de la extensión Ficha RUC): lo escribe y lo verifica solo.
   // Un RUC siempre es libre (sin cuenta). Luego se limpia la URL: el RUC no queda en la barra.
-  const pedido = new URLSearchParams(location.search).get("ruc");
-  if (pedido && /^(10|15|17|20)\d{9}$/.test(pedido)) {
+  // ?ruc=...&riesgo=1 (boton "Verificar SSCO por fecha" de la extension): no consulta nada; deja el RUC puesto en
+  // "¿Cuánto IGV está en riesgo?" y el cursor en la fecha de emisión.
+  const params = new URLSearchParams(location.search), pedido = params.get("ruc");
+  if (pedido && /^(10|15|17|20)\d{9}$/.test(pedido) && params.get("riesgo") === "1") {
+    $("rgRuc").value = pedido;
+    history.replaceState(null, "", location.pathname);
+    $("rgFecha").scrollIntoView({ block: "center" });
+    $("rgFecha").focus({ preventScroll: true });
+  } else if (pedido && /^(10|15|17|20)\d{9}$/.test(pedido)) {
     $("rucs").value = pedido;
     contar();
     history.replaceState(null, "", location.pathname);
