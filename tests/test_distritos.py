@@ -203,12 +203,12 @@ class Excel(unittest.TestCase):
     def test_una_fila_por_empresa(self):
         ws = self.libro()["Empresas nuevas"]
         filas = list(ws.iter_rows(values_only=True))
-        self.assertEqual(filas[0], ("Mes", "Fecha de inscripción", "RUC", "Razón social", "CIIU", "Actividad"))
+        self.assertEqual(filas[0], ("Mes", "Fecha de inscripción", "RUC", "Razón social", "Nombre comercial", "CIIU", "Actividad"))
         self.assertEqual(len(filas), 3)
         self.assertEqual(filas[1][2], "20601234501")                       # el RUC va como texto: no pierde digitos
         self.assertEqual(filas[1][1].date(), date(2026, 11, 14))           # fecha de verdad, para ordenar y filtrar
         self.assertEqual(ws.freeze_panes, "A2")
-        self.assertEqual(ws.auto_filter.ref, "A1:F3")
+        self.assertEqual(ws.auto_filter.ref, "A1:G3")
 
     def test_un_texto_con_igual_no_se_vuelve_formula(self):
         c = self.libro()["Empresas nuevas"]["D3"]

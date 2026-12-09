@@ -11,6 +11,11 @@ class Completar(unittest.TestCase):
     def test_cortada_se_completa(self):
         self.assertEqual(a.completar("VENTAS DE PARTES, PIEZAS Y ACCESORIOS PA", LARGA), LARGA)
 
+    def test_cortada_con_tildes_pesa_40_bytes(self):
+        corta = "MANTENIMIENTO Y REPARACIÓN DE VEHÍCULO"          # 38 letras, 40 bytes
+        larga = "MANTENIMIENTO Y REPARACIÓN DE VEHÍCULOS AUTOMOTORES"
+        self.assertEqual(a.completar(corta, larga), larga)
+
     def test_corta_y_sana_no_se_toca(self):
         self.assertEqual(a.completar("CULTIVO DE ARROZ", LARGA), "CULTIVO DE ARROZ")
 

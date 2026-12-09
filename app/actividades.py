@@ -11,7 +11,15 @@ from __future__ import annotations
 import re
 import unicodedata
 
-CORTE = 39          # desde este largo, una descripcion puede venir cortada
+# Codigo CIIU -> descripcion completa, tomada de las filas que SI la traen entera.
+SQL_CATALOGO = """
+    SELECT DISTINCT ON (k) k, d FROM (
+      SELECT lpad(ciiu, 4, '0') k, descripcion d, count(*) n FROM nuevos_negocios
+      WHERE ciiu ~ '^[0-9]{3,4}$' AND length(descripcion) > 40 AND descripcion !~ '_x00|Ã'
+      GROUP BY 1, 2) x
+    ORDER BY k, n DESC, length(d) DESC
+"""
+CORTE = 39          # SUNAT corta a 40 BYTES: desde este peso en UTF-8, la descripcion puede venir cortada
 _ESCAPE = re.compile(r"_x00([0-9A-Fa-f]{2})_")      # como escribe Excel un caracter de control
 
 
@@ -61,7 +69,7 @@ def completar(guardada: str | None, completa: str | None) -> str | None:
     """La descripcion a mostrar: la completa del mismo codigo si la guardada vino cortada o danada
     y las dos empiezan igual; si no, la guardada (con las tildes recompuestas)."""
     limpia = reparar(guardada)
-    if not guardada or not completa or not (len(guardada) >= CORTE or danado(guardada)):
+    if not guardada or not completa or not (len(guardada.encode("utf-8")) >= CORTE or danado(guardada)):
         return limpia
     inicio = _solo_letras(limpia)[:5]       # SUNAT escribe "VENTAS" en un mes y "VENTA" en otro
     return completa if inicio and _solo_letras(completa).startswith(inicio) else limpia

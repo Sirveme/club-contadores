@@ -218,7 +218,7 @@ async def conteo_por_mes(ubigeo: str, distrito: str) -> list[dict]:
         f"""
         SELECT mes_inscripcion AS mes, COUNT(*) AS n
         FROM nuevos_negocios
-        WHERE {where} AND mes_inscripcion IS NOT NULL
+        WHERE {where} AND mes_inscripcion IS NOT NULL AND tipo = 'juridica'
         GROUP BY mes_inscripcion
         ORDER BY mes_inscripcion
         """,
@@ -230,7 +230,8 @@ async def conteo_por_mes(ubigeo: str, distrito: str) -> list[dict]:
 async def lista_negocios(ubigeo: str, distrito: str, mes: str = "",
                          limit: int = 500) -> list[dict]:
     """Lista de negocios del distrito. Si `mes` ('YYYY-MM') viene, filtra por ese
-    mes (mismo filtro que el conteo -> el numero del panorama cuadra con la lista)."""
+    mes (mismo filtro que el conteo -> el numero del panorama cuadra con la lista).
+    La sirven rutas SIN sesion (/api/negocios): solo EMPRESAS, nunca personas naturales."""
     if demo_mode():
         out = []
         for n in _demo_negocios_por_distrito(distrito):
@@ -266,7 +267,7 @@ async def lista_negocios(ubigeo: str, distrito: str, mes: str = "",
         FROM nuevos_negocios nn
         LEFT JOIN cat_via  v ON v.codigo = nn.tipo_via
         LEFT JOIN cat_zona z ON z.codigo = nn.tipo_zona
-        WHERE {where} {mes_sql}
+        WHERE {where} {mes_sql} AND nn.tipo = 'juridica'
         ORDER BY nn.fecha_inscripcion DESC NULLS LAST, nn.creado_en DESC
         LIMIT {limit_ph}
         """,
@@ -591,14 +592,7 @@ async def _nn_catalogo_ciiu() -> dict:
     hasta, cat = _ciiu_cache
     if time.monotonic() < hasta:
         return cat
-    rows = await _pool.fetch(
-        """
-        SELECT DISTINCT ON (k) k, d FROM (
-          SELECT lpad(ciiu, 4, '0') k, descripcion d, count(*) n FROM nuevos_negocios
-          WHERE ciiu ~ '^[0-9]{3,4}$' AND length(descripcion) > 40 AND descripcion !~ '_x00|Ã'
-          GROUP BY 1, 2) x
-        ORDER BY k, n DESC, length(d) DESC
-        """)
+    rows = await _pool.fetch(actividades.SQL_CATALOGO)
     cat = {r["k"]: r["d"] for r in rows}
     _ciiu_cache = (time.monotonic() + 6 * 3600, cat)
     return cat
@@ -612,39 +606,91 @@ async def nn_ultimo_mes() -> str | None:
     return await _pool.fetchval("SELECT max(mes_inscripcion) FROM nuevos_negocios")
 
 
-async def nn_negocios_distrito(ubigeo: str) -> list[dict]:
-    """Listado COMPLETO de nuevos negocios JURIDICOS del distrito (por UBIGEO),
-    todos los meses (mas reciente primero). Para la pagina de datos del contador."""
+def _sin_guion(v):
+    """'-' y vacio -> None; tildes danadas -> recompuestas."""
+    v = (v or "").strip()
+    return None if v in ("", "-") else actividades.reparar(v)
+
+
+def _direccion_de(r: dict) -> str | None:
+    """Direccion de una empresa: por partes (mayo, junio, setiembre) o el texto (julio, octubre)."""
+    partes = {k: _sin_guion(r.get(k)) for k in ("via_den", "nombre_via", "numero", "interior", "numero_departamento",
+                                               "mz", "numero_lote", "zona_den", "nombre_zona")}
+    if partes["nombre_via"] or partes["nombre_zona"]:
+        return _construir_direccion(partes)
+    return _cap(_sin_guion(r.get("direccion_texto"))) or None
+
+
+async def _nn_limpias(rows) -> list[dict]:
+    catalogo = await _nn_catalogo_ciiu()
+    return [{"mes": r["mes"], "fecha": r["fecha"], "ruc": r["ruc"], "ciiu": r["ciiu"],
+             "razon_social": actividades.reparar(r["razon_social"]),
+             "nombre_comercial": _sin_guion(r["nombre_comercial"]),
+             "descripcion": actividades.completar(r["descripcion"], catalogo.get(actividades.codigo(r["ciiu"])))}
+            for r in rows]
+
+
+async def nn_negocios_distrito(ubigeo: str, con_direccion: bool = False) -> list[dict]:
+    """Listado COMPLETO de nuevos negocios JURIDICOS del distrito (por UBIGEO), todos los meses
+    (mas reciente primero). La direccion solo se entrega al dueno del distrito (`con_direccion`)."""
+    ubigeo = (ubigeo or "").strip()
+    if not ubigeo or demo_mode():
+        return []
+    assert _pool is not None
+    extra, joins = "", ""
+    if con_direccion:
+        extra = (", v.denominacion via_den, nn.nombre_via, nn.numero, nn.interior, nn.numero_departamento, nn.mz,"
+                 " nn.numero_lote, z.denominacion zona_den, nn.nombre_zona, nn.direccion_texto")
+        joins = "LEFT JOIN cat_via v ON v.codigo = nn.tipo_via LEFT JOIN cat_zona z ON z.codigo = nn.tipo_zona"
+    rows = [dict(r) for r in await _pool.fetch(
+        f"""
+        SELECT nn.mes_inscripcion mes, nn.razon_social, nn.nombre_comercial, nn.ruc, nn.ciiu, nn.descripcion,
+               to_char(nn.fecha_inscripcion, 'DD/MM/YYYY') fecha{extra}
+        FROM nuevos_negocios nn {joins}
+        WHERE nn.ubigeo = $1 AND nn.tipo = 'juridica'
+              AND nn.razon_social IS NOT NULL AND nn.razon_social <> ''
+        ORDER BY nn.mes_inscripcion DESC, nn.fecha_inscripcion DESC NULLS LAST, nn.ruc
+        """, ubigeo)]
+    limpias = await _nn_limpias(rows)
+    if con_direccion:
+        for fila, cruda in zip(limpias, rows):
+            fila["direccion"] = _direccion_de(cruda)
+    return limpias
+
+
+async def nn_personas_distrito(ubigeo: str) -> list[dict]:
+    """Personas con negocio (RUC 10) del distrito. SOLO para el dueno del distrito: quien llama
+    debe haberlo comprobado. Los meses sin ese dato (alguna persona sin tipo) no se listan."""
     ubigeo = (ubigeo or "").strip()
     if not ubigeo or demo_mode():
         return []
     assert _pool is not None
     rows = await _pool.fetch(
-        """
-        SELECT mes_inscripcion mes, razon_social, ruc, ciiu, descripcion,
+        f"""
+        SELECT mes_inscripcion mes, razon_social, nombre_comercial, ruc, ciiu, descripcion,
                to_char(fecha_inscripcion, 'DD/MM/YYYY') fecha
-        FROM nuevos_negocios
-        WHERE ubigeo = $1 AND tipo = 'juridica'
+        FROM nuevos_negocios n
+        WHERE ubigeo = $1 AND {PERSONA} AND {CON_NEGOCIO}
               AND razon_social IS NOT NULL AND razon_social <> ''
+              AND mes_inscripcion NOT IN (SELECT mes_inscripcion FROM nuevos_negocios
+                  WHERE ubigeo = $1 AND {PERSONA} AND tipo_contribuyente IS NULL AND mes_inscripcion IS NOT NULL)
         ORDER BY mes_inscripcion DESC, fecha_inscripcion DESC NULLS LAST, ruc
         """, ubigeo)
-    catalogo = await _nn_catalogo_ciiu()
-    return [{**r, "razon_social": actividades.reparar(r["razon_social"]),
-             "descripcion": actividades.completar(r["descripcion"], catalogo.get(actividades.codigo(r["ciiu"])))}
-            for r in map(dict, rows)]
+    return await _nn_limpias(rows)
 
 
-# "Negocio real" = juridica, o persona natural CON negocio/empresa. Se excluye a
-# quien saca RUC sin empresa (independientes, 4ta categoria): no es un negocio.
-# Mayo/junio no traen tipo_contribuyente -> sus naturales no se pueden separar
+# "Negocio real" = juridica, o persona natural (RUC 10) CON negocio/empresa. Quien saca RUC sin
+# empresa (independientes, 4ta categoria) no es un negocio; los RUC 15 y 17 no se cuentan ni se
+# muestran. Mayo/junio no traen tipo_contribuyente -> sus personas no se pueden separar
 # (nat_sin_dato > 0) y el mes se marca como NO comparable.
-NEGOCIO_REAL_DESGLOSE = """
+PERSONA = "tipo = 'natural' AND ruc LIKE '10%'"
+CON_NEGOCIO = "tipo_contribuyente ~* 'CO[NM] (EMP|NEG)'"      # SUNAT escribe tambien "COM EMP."
+NEGOCIO_REAL_DESGLOSE = f"""
     SELECT mes_inscripcion mes,
            count(*) FILTER (WHERE tipo = 'juridica') juridicas,
-           count(*) FILTER (WHERE tipo = 'natural' AND tipo_contribuyente IS NOT NULL
-                             AND tipo_contribuyente !~* 'SIN (EMP|NEGOCIO)') naturales_con_negocio,
-           count(*) FILTER (WHERE tipo = 'natural' AND tipo_contribuyente ~* 'SIN (EMP|NEGOCIO)') sin_negocio,
-           count(*) FILTER (WHERE tipo = 'natural' AND tipo_contribuyente IS NULL) nat_sin_dato
+           count(*) FILTER (WHERE {PERSONA} AND {CON_NEGOCIO}) naturales_con_negocio,
+           count(*) FILTER (WHERE {PERSONA} AND NOT {CON_NEGOCIO}) sin_negocio,
+           count(*) FILTER (WHERE {PERSONA} AND tipo_contribuyente IS NULL) nat_sin_dato
     FROM nuevos_negocios WHERE ($1::text IS NULL OR ubigeo = $1) AND mes_inscripcion IS NOT NULL
     GROUP BY 1 ORDER BY 1 DESC"""
 
@@ -681,10 +727,9 @@ async def nn_conteo_distritos(ubigeos: list[str]) -> dict:
         """
         SELECT ubigeo, count(*) n FROM nuevos_negocios
         WHERE ubigeo = ANY($1::text[]) AND mes_inscripcion = $2
-              AND (tipo = 'juridica' OR (tipo = 'natural' AND tipo_contribuyente IS NOT NULL
-                                         AND tipo_contribuyente !~* 'SIN (EMP|NEGOCIO)'))
+              AND (tipo = 'juridica' OR (__PERSONA__ AND __CON__))
         GROUP BY ubigeo
-        """, ubigeos, mes)
+        """.replace("__PERSONA__", PERSONA).replace("__CON__", CON_NEGOCIO), ubigeos, mes)
     return {"mes": mes, "n": {r["ubigeo"]: r["n"] for r in rows}}
 
 

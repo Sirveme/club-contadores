@@ -287,6 +287,8 @@ body:has(.distritos .pl-p55) { --pl-actual: var(--pl-p55); }
 .dist-mes ul { list-style: none; margin: 0; padding: 0 0 .5em; }
 .dist-mes li { display: grid; gap: .15em; padding: .55em 0; border-top: 1px dashed var(--grid); }
 .dist-mes li b { font-weight: 600; font-size: .97em; }
+.dist-sub { margin: .4em 0 0; padding: .7em 0 .35em; border-top: 2px solid color-mix(in srgb, var(--pl) 55%, var(--grid)); color: var(--pl);
+  font: 700 .82em var(--mono); text-transform: uppercase; letter-spacing: .07em; }
 .dist-mes li span { color: var(--muted); font-size: .86em; line-height: 1.35; }
 @media (min-width: 700px) { .dist-mes ul { columns: 2; column-gap: 2em; } .dist-mes li { break-inside: avoid; } }
 

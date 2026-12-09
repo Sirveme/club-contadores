@@ -4,7 +4,7 @@
 {% block titulo %}{{ tx.d_titulo.format(distrito=distrito) }} · Club de Contadores{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=7">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=8">
 {% endblock %}
 {% block contenido %}
 <div class="portal distritos" id="hoja">
@@ -31,21 +31,10 @@
         </tbody>
       </table>
       <p class="dist-ayuda">{{ tx.d_nota }}{% if desglose|rejectattr("comparable")|list %} * {{ tx.d_nota_sin_separar }}{% endif %}</p>
-      <p class="dist-ayuda">{{ tx.d_nota_lista }}</p>
     </div>
     {% endif %}
 
-    {% for m in meses %}
-    <details class="dist-mes"{% if loop.first %} open{% endif %}>
-      <summary><b>{{ m.mes_label }}</b><span>{{ tx.d_mes_1 if m.total == 1 else tx.d_mes.format(n=m.total|miles) }}</span></summary>
-      <ul>
-        {% for n in m.negocios %}
-        <li><b>{{ n.razon_social }}</b>
-          <span>{% if n.fecha %}{{ tx.d_inscrita.format(fecha=n.fecha) }} · {% endif %}RUC {{ n.ruc }}{% if n.descripcion %} · {{ n.descripcion }}{% endif %}</span></li>
-        {% endfor %}
-      </ul>
-    </details>
-    {% endfor %}
+    {% include "club/_meses_negocios.html" %}
 
     <p class="muro-enlaces">
       {% if con_lista %}<a href="/mis-distritos">← {{ tx.volver_distritos }}</a>{% endif %}

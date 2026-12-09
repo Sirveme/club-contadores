@@ -78,10 +78,14 @@ TX = {
     "d_vacio": "Todavía no hay empresas nuevas cargadas en {distrito}. Apenas se publiquen, las verás aquí y en tu Excel.",
     "d_mes": "{n} empresas",
     "d_mes_1": "1 empresa",
+    "d_per": "{n} personas",
+    "d_per_1": "1 persona",
+    "d_personas": "Personas con negocio",
+    "d_ingresar": "Ingresa para ver las personas con negocio",
+    "d_comercial": "Nombre comercial: {nombre}",
     "d_inscrita": "Inscrita el {fecha}",
     "d_nota": "Solo negocios: no cuenta a quien saca RUC sin empresa (independientes).",
     "d_nota_sin_separar": "En los meses marcados no tenemos ese dato para las personas: muestran solo las empresas.",
-    "d_nota_lista": "Las personas con negocio van solo como cantidad: son personas naturales y no publicamos sus nombres ni su RUC, para proteger sus datos personales.",
     "d_cols": ("Mes", "Empresas", "Personas con negocio", "Total negocios"),
     # Errores al guardar
     "e_sesion": "Ingresa al Club para elegir tus distritos.",
@@ -166,12 +170,14 @@ def mes_largo(mes: str | None, con_anio: bool = False) -> str:
         return ""
 
 
-def por_mes(negocios: list[dict]) -> list[dict]:
-    """Listado plano -> grupos por mes, el mas reciente primero."""
-    grupos: dict[str, list] = {}
-    for n in negocios:
-        grupos.setdefault(n["mes"], []).append(n)
-    return [{"mes": m, "mes_label": mes_largo(m, True), "total": len(grupos[m]), "negocios": grupos[m]}
+def por_mes(negocios: list[dict], personas: list[dict] = ()) -> list[dict]:
+    """Listados planos -> grupos por mes, el mas reciente primero."""
+    grupos: dict[str, tuple[list, list]] = {}
+    for i, filas in enumerate((negocios, personas)):
+        for n in filas:
+            grupos.setdefault(n["mes"], ([], []))[i].append(n)
+    return [{"mes": m, "mes_label": mes_largo(m, True), "total": len(grupos[m][0]), "negocios": grupos[m][0],
+             "total_personas": len(grupos[m][1]), "personas": grupos[m][1]}
             for m in sorted(grupos, reverse=True)]
 
 
@@ -199,34 +205,47 @@ def nombre_archivo(ubigeo: str) -> str:
     return f"nuevos-negocios-{est.slug(est.nombre_distrito(ubigeo) or 'distrito')}.xlsx"
 
 
-def excel_distrito(distrito: str, negocios: list[dict], desglose: list[dict]) -> bytes:
-    """El Excel de un distrito. Hoja 1: las empresas nuevas (una fila por empresa, con filtro).
-    Hoja 2: el resumen por mes. Claro, para imprimir."""
+def excel_distrito(distrito: str, negocios: list[dict], desglose: list[dict], personas: list[dict] | None = None,
+                   con_direccion: bool = False) -> bytes:
+    """El Excel de un distrito: empresas nuevas (una fila por empresa, con filtro), personas con
+    negocio (solo para el dueno del distrito: `personas`) y el resumen por mes. Claro, para imprimir."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
 
     negrita, cab = Font(bold=True), PatternFill("solid", fgColor="D9EAD3")
     wb = Workbook()
-    ws = wb.active
-    ws.title = "Empresas nuevas"
-    ws.append(["Mes", "Fecha de inscripción", "RUC", "Razón social", "CIIU", "Actividad"])
-    for n in negocios:
-        fecha = None
-        try:
-            fecha = datetime.strptime(n.get("fecha") or "", "%d/%m/%Y").date()
-        except ValueError:
-            pass
-        ws.append([n.get("mes") or "", fecha, str(n.get("ruc") or ""), n.get("razon_social") or "",
-                   str(n.get("ciiu") or ""), n.get("descripcion") or ""])
-        fila = ws[ws.max_row]
-        fila[1].number_format = "DD/MM/YYYY"
-        for c in fila:                      # un texto que empieza con "=" es texto, no una formula
-            if isinstance(c.value, str) and c.value.startswith("="):
-                c.data_type = "s"
-    for col, ancho in zip("ABCDEF", (10, 20, 14, 52, 8, 60)):
-        ws.column_dimensions[col].width = ancho
-    ws.freeze_panes = "A2"
-    ws.auto_filter.ref = f"A1:F{max(1, ws.max_row)}"
+    wb.remove(wb.active)
+
+    def hoja(titulo, filas, nombre_col, direccion):
+        ws = wb.create_sheet(titulo)
+        columnas = ["Mes", "Fecha de inscripción", "RUC", nombre_col, "Nombre comercial", "CIIU", "Actividad"]
+        anchos = [10, 20, 14, 52, 32, 8, 60]
+        if direccion:
+            columnas, anchos = columnas + ["Dirección"], anchos + [60]
+        ws.append(columnas)
+        for n in filas:
+            fecha = None
+            try:
+                fecha = datetime.strptime(n.get("fecha") or "", "%d/%m/%Y").date()
+            except ValueError:
+                pass
+            ws.append([n.get("mes") or "", fecha, str(n.get("ruc") or ""), n.get("razon_social") or "",
+                       n.get("nombre_comercial") or "", str(n.get("ciiu") or ""), n.get("descripcion") or ""]
+                      + ([n.get("direccion") or ""] if direccion else []))
+            fila = ws[ws.max_row]
+            fila[1].number_format = "DD/MM/YYYY"
+            for c in fila:                      # un texto que empieza con "=" es texto, no una formula
+                if isinstance(c.value, str) and c.value.startswith("="):
+                    c.data_type = "s"
+        ultima = "ABCDEFGH"[len(columnas) - 1]
+        for col, ancho in zip("ABCDEFGH", anchos):
+            ws.column_dimensions[col].width = ancho
+        ws.freeze_panes = "A2"
+        ws.auto_filter.ref = f"A1:{ultima}{max(1, ws.max_row)}"
+
+    hoja("Empresas nuevas", negocios, "Razón social", con_direccion)
+    if personas is not None:
+        hoja("Personas con negocio", personas, "Nombre", False)
 
     rs = wb.create_sheet("Resumen por mes")
     rs.append(["Mes", "Empresas", "Personas con negocio", "Total de negocios"])
@@ -235,12 +254,11 @@ def excel_distrito(distrito: str, negocios: list[dict], desglose: list[dict]) ->
         rs.append([mes_largo(d["mes"], True), d["juridicas"], d["naturales_con_negocio"] if comp else "sin separar",
                    d["negocios"] if comp else None])
     rs.append([])
-    for nota in (f"Distrito: {distrito}", TX["d_nota"],
-                 "La hoja «Empresas nuevas» lista las empresas, una por fila."):
+    for nota in (f"Distrito: {distrito}", TX["d_nota"]):
         rs.append([nota])
     for col, ancho in zip("ABCD", (18, 12, 22, 18)):
         rs.column_dimensions[col].width = ancho
-    for hoja in (ws, rs):
+    for hoja in wb.worksheets:
         for c in hoja[1]:
             c.font, c.fill, c.alignment = negrita, cab, Alignment(vertical="center")
     buf = io.BytesIO()
@@ -402,6 +420,11 @@ async def api_guardar(payload: dict, request: Request):
     return JSONResponse({"ok": True, "agregados": len(r["agregar"]), "quitados": len(r["quitar"])})
 
 
+async def es_dueno(request: Request, ubigeo: str) -> bool:
+    """Hay sesion de contador y ese distrito es suyo (el propio o un adicional activo)."""
+    return bool((await _distrito_permitido(request, ubigeo))[1])
+
+
 async def _distrito_permitido(request: Request, ubigeo: str) -> tuple[dict | None, str, dict]:
     """(socio, ubigeo, acceso) si ese distrito es suyo: el propio o un adicional activo. ubigeo '' = no."""
     s = await _socio(request)
@@ -426,16 +449,16 @@ async def pagina_distrito(request: Request, ubigeo: str):
                                 status_code=303)
     if not u:
         return RedirectResponse("/mis-distritos", status_code=303)
-    negocios = await db.nn_negocios_distrito(u)
+    negocios = await db.nn_negocios_distrito(u, con_direccion=True)
     desglose = await db.nn_desglose(u)
     for d in desglose:
         d["mes_label"] = mes_largo(d["mes"], True)
-    meses = por_mes(negocios)
+    meses = por_mes(negocios, await db.nn_personas_distrito(u))
     return club.templates.TemplateResponse(request, "club/distrito.html", {
         "s": s, "inicio": club.inicio(request), "tx": TX, "mi_plan": acc.get("plan"), "ubigeo": u,
         "distrito": club.titulo(est.nombre_distrito(u)), "propio": u == ubigeo_ok(s.get("ubigeo")),
         "con_lista": bool(acc.get("cupo")), "meses": meses, "total": len(negocios), "desglose": desglose,
-        "desde": meses[-1]["mes_label"] if meses else "",
+        "desde": next((m["mes_label"] for m in reversed(meses) if m["total"]), ""),
     }, headers={"Cache-Control": "no-store"})
 
 
@@ -447,14 +470,17 @@ async def descargar_excel(request: Request, ubigeo: str):
         return RedirectResponse(club.url_entrar("/mis-distritos"), status_code=303)
     if not u:
         return JSONResponse({"error": "no encontrado"}, status_code=404)
-    return await respuesta_excel(u)
+    return await respuesta_excel(u, dueno=True)
 
 
-async def respuesta_excel(ubigeo: str) -> Response:
-    """El Excel del distrito, listo para descargar. Lo usa tambien /mi-distrito/descargar (plan gratis)."""
-    negocios = await db.nn_negocios_distrito(ubigeo)
+async def respuesta_excel(ubigeo: str, dueno: bool = False) -> Response:
+    """El Excel del distrito, listo para descargar. Lo usa tambien /mi-distrito/descargar.
+    `dueno`: sesion con ese distrito asignado -> incluye personas y direcciones."""
+    negocios = await db.nn_negocios_distrito(ubigeo, con_direccion=dueno)
     desglose = await db.nn_desglose(ubigeo)
+    personas = await db.nn_personas_distrito(ubigeo) if dueno else None
     from . import club
-    contenido = await asyncio.to_thread(excel_distrito, club.titulo(est.nombre_distrito(ubigeo) or ""), negocios, desglose)
+    contenido = await asyncio.to_thread(excel_distrito, club.titulo(est.nombre_distrito(ubigeo) or ""), negocios,
+                                        desglose, personas, dueno)
     return Response(contenido, media_type=XLSX, headers={
         "Content-Disposition": f'attachment; filename="{nombre_archivo(ubigeo)}"', "Cache-Control": "no-store"})

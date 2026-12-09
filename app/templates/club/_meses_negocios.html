@@ -1,0 +1,16 @@
+{# Un bloque por mes: las empresas y, debajo, las personas con negocio (solo llegan al dueno del distrito). #}
+{% macro ficha(n) %}
+        <li><b>{{ n.razon_social }}</b>
+          <span>{% if n.fecha %}{{ tx.d_inscrita.format(fecha=n.fecha) }} · {% endif %}RUC {{ n.ruc }}{% if n.descripcion %} · {{ n.descripcion }}{% endif %}</span>
+          {% if n.nombre_comercial %}<span>{{ tx.d_comercial.format(nombre=n.nombre_comercial) }}</span>{% endif %}
+          {% if n.direccion %}<span>{{ n.direccion }}</span>{% endif %}</li>
+{% endmacro %}
+    {% for m in meses %}
+    <details class="dist-mes"{% if loop.first %} open{% endif %}>
+      <summary><b>{{ m.mes_label }}</b><span>{{ tx.d_mes_1 if m.total == 1 else tx.d_mes.format(n=m.total|miles) }}
+        {%- if m.total_personas %} · {{ tx.d_per_1 if m.total_personas == 1 else tx.d_per.format(n=m.total_personas|miles) }}{% endif %}</span></summary>
+      {% if m.negocios %}<ul>{% for n in m.negocios %}{{ ficha(n) }}{% endfor %}</ul>{% endif %}
+      {% if m.personas %}<h2 class="dist-sub">{{ tx.d_personas }}</h2>
+      <ul>{% for n in m.personas %}{{ ficha(n) }}{% endfor %}</ul>{% endif %}
+    </details>
+    {% endfor %}

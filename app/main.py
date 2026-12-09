@@ -935,14 +935,19 @@ async def mi_distrito(request: Request, t: str = ""):
         return club.templates.TemplateResponse(request, "club/mi_distrito.html", {**base, "sub": None},
                                                status_code=404)
     ubigeo = s.get("ubigeo") or ""
-    negocios = await db.nn_negocios_distrito(ubigeo)
+    # El enlace personal NO basta para ver personas ni direcciones: se puede obtener registrando
+    # cualquier RUC. Solo con sesion y ese distrito asignado.
+    dueno = await mis_distritos.es_dueno(request, ubigeo)
+    negocios = await db.nn_negocios_distrito(ubigeo, con_direccion=dueno)
+    personas = await db.nn_personas_distrito(ubigeo) if dueno else []
     desglose = await db.nn_desglose(ubigeo)
     for d in desglose:
         d["mes_label"] = mis_distritos.mes_largo(d["mes"], True)
     distrito = titulo(est.nombre_distrito(ubigeo) or s.get("distrito") or "") or "tu distrito"
     ultimo = await db.nn_ultimo_mes()
     empresas = next((d["juridicas"] for d in desglose if d["mes"] == ultimo), 0)
-    meses = mis_distritos.por_mes(negocios)
+    meses = mis_distritos.por_mes(negocios, personas)
+    hay_personas = any(d["comparable"] and d["naturales_con_negocio"] for d in desglose)
     # Los botones a los planes solo salen cuando hay algun plan de pago visible.
     resumen = planes_mod.armar_portal(await planes_mod.cargar(), ICONOS, nn_url="", con_sesion=True, entrar="",
                                       registro="")
@@ -951,18 +956,21 @@ async def mi_distrito(request: Request, t: str = ""):
         **base, "sub": s, "token": t, "distrito": distrito,
         "titular": mis_distritos.titular(empresas, distrito, ultimo),
         "saludo": mis_distritos.saludo(s.get("razon_social")),
-        "meses": meses, "total": len(negocios), "desde": meses[-1]["mes_label"] if meses else "",
+        "meses": meses, "total": len(negocios),
+        "desde": next((m["mes_label"] for m in reversed(meses) if m["total"]), ""),
+        "url_personas": club.url_entrar(f"/mis-distritos/{ubigeo}") if hay_personas and not base["s"] else "",
         "desglose": desglose, "hay_pago": any(p["de_pago"] for p in resumen["planes"]),
         "mas_distritos": mas, "url_mas_distritos": club.url_portal(request, mas["codigo"]) if mas else "",
     }, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/mi-distrito/descargar")
-async def mi_distrito_descargar(t: str = ""):
+async def mi_distrito_descargar(request: Request, t: str = ""):
     s = await db.nn_suscriptor_por_token(t)
     if not s or not s.get("ubigeo"):
         return JSONResponse({"error": "no encontrado"}, status_code=404)
-    return await mis_distritos.respuesta_excel(s["ubigeo"])     # el mismo Excel que da cada distrito adicional
+    # El mismo Excel que da cada distrito; personas y direcciones solo para el dueno con sesion.
+    return await mis_distritos.respuesta_excel(s["ubigeo"], dueno=await mis_distritos.es_dueno(request, s["ubigeo"]))
 
 
 @app.get("/reportes/{dep}", response_class=HTMLResponse)
