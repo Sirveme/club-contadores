@@ -88,8 +88,8 @@
     const q = $("buscar").value.trim().toUpperCase();
     const cols = datos.columnas;
     $("cab").innerHTML = [["ruc", "RUC"], ["razon_social", "Razón social"], ["estado", "Estado"], ["condicion", "Condición"], ["distrito", "Distrito"]]
-      .concat(cols.map((c) => [c.codigo, c.columna]))
-      .map(([k, t]) => `<th><button type="button" data-col="${k}">${esc(t)}${orden.col === k ? (orden.asc ? " ▴" : " ▾") : ""}</button></th>`).join("");
+      .concat(cols.map((c) => [c.codigo, c.columna, c.corte]))
+      .map(([k, t, al]) => `<th><button type="button" data-col="${k}">${esc(t)}${orden.col === k ? (orden.asc ? " ▴" : " ▾") : ""}${al ? `<small class="cab-al">al ${esc(al)}</small>` : ""}</button></th>`).join("");
     let filas = datos.filas.slice();
     const g = { alerta: 0, aviso: 0, ok: 0 };
     filas.forEach((f) => { const k = grupo(f); if (k in g) g[k]++; });
@@ -181,7 +181,7 @@
     if (d.descartados && d.descartados.length) avisos.push(`${d.descartados.length} número(s) de 11 dígitos no son RUC: ${d.descartados.slice(0, 5).map(esc).join(", ")}.`);
     if (avisos.length) msg("vMsg", avisos.join(" "), "info");
     const alertas = d.filas.filter((f) => f.semaforo === "rojo").length;
-    $("resumen").textContent = `${d.filas.length} RUC · ${alertas} con alerta${d.datos_al ? " · datos al " + d.datos_al : ""}`;
+    $("resumen").textContent = `${d.filas.length} RUC · ${alertas} con alerta${d.datos_al ? " · datos al " + d.datos_al : ""}${(d.columnas.find((c) => c.codigo === "ssco") || {}).corte ? " · SSCO al " + d.columnas.find((c) => c.codigo === "ssco").corte : ""}`;
     $("resultado").hidden = false;
     pintar();
     $("resultado").scrollIntoView({ behavior: "smooth", block: "start" });

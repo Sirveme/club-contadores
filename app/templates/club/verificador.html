@@ -10,7 +10,7 @@
 
   <section class="panel ver-entrada" aria-label="Verificar RUC" style="--lv: var(--lv-gratis)">
     <header class="panel-cab"><b style="color:var(--lv-gratis)">Verificador de RUC</b>
-      <span>{% if plan_lista %}Un RUC suelto: sin plan{% else %}Hasta {{ tope }} RUC por vez{% endif %}{% if datos_al %} · datos al {{ datos_al }}{% endif %}</span></header>
+      <span>{% if plan_lista %}Un RUC suelto: sin plan{% else %}Hasta {{ tope }} RUC por vez{% endif %}{% if datos_al %} · datos al {{ datos_al }}{% endif %}{% if ssco_al %} · SSCO al {{ ssco_al }}{% endif %}</span></header>
     <form class="panel-cuerpo" id="fVer" novalidate>
       <div class="campo"><label for="rucs">Uno o varios RUC</label>
         <textarea id="rucs" rows="4" spellcheck="false" autocomplete="off"

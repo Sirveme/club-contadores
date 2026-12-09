@@ -1,6 +1,11 @@
 """Carga del padron SSCO (Sujetos Sin Capacidad Operativa) como marca 'ssco'.
 
-Uso:  python cargar_ssco.py RUTA.xlsx --corte 2026-09-30 --dry-run
+Uso (cada mes, con el Excel nuevo de SUNAT y su fecha "informacion actualizada al"):
+  python cargar_ssco.py RUTA.xlsx --corte 2026-11-30 --dry-run   # compara con lo cargado; no escribe
+  python cargar_ssco.py RUTA.xlsx --corte 2026-11-30 --aplicar   # exige ese dry-run (misma huella del archivo)
+Cada carga REEMPLAZA las marcas vigentes y AGREGA al historial (ruc_marcas_hist) quien entra, sale o
+cambia: lo anterior nunca se borra. El dry-run deja data-RUCS/deshacer_ssco_<corte>.sql, que repone el
+estado previo desde ese historial.
 
 Formato real (corte 30-09-2026, 766 filas):
 - El RUC viene como NUMERO decimal de Excel (10002179496.0): se pasa a texto de 11 digitos.
@@ -15,6 +20,7 @@ Formato real (corte 30-09-2026, 766 filas):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -80,6 +86,64 @@ def leer(ruta):
     return cab, filas[1:]
 
 
+def huella(ruta: str) -> str:
+    h = hashlib.sha256()
+    with open(ruta, "rb") as f:
+        for bloque in iter(lambda: f.read(1 << 20), b""):
+            h.update(bloque)
+    return h.hexdigest()
+
+
+async def comparar(marcas: list[dict]) -> dict | None:
+    """Compara el archivo con lo vigente en la base (SOLO LECTURA). None si no hay base."""
+    import asyncpg
+    try:
+        conn = await asyncpg.connect(url_bd(), server_settings={"default_transaction_read_only": "on"})
+    except Exception as e:                                    # sin base: el dry-run sigue siendo valido
+        print(f"  (sin comparar: no pude leer la base: {type(e).__name__})")
+        return None
+    try:
+        try:
+            previas = {r["ruc"]: json.loads(r["detalle"]) for r in
+                       await conn.fetch("SELECT ruc, detalle FROM ruc_marcas WHERE padron = 'ssco'")}
+            corte_prev = await conn.fetchval("SELECT corte FROM padrones WHERE codigo = 'ssco'")
+        except asyncpg.UndefinedTableError:                # primera carga: aun no existen las tablas
+            previas, corte_prev = {}, None
+    finally:
+        await conn.close()
+    nuevas = {m["ruc"]: m for m in marcas}
+    entra = sorted(r for r in nuevas if r not in previas)
+    sale = sorted(r for r in previas if r not in nuevas)
+    siguen = sorted(r for r in nuevas if r in previas)
+    cambia = [r for r in siguen if previas[r] != nuevas[r]["detalle"]]
+    return {"corte_previo": corte_prev.isoformat() if corte_prev else None, "vigentes_antes": len(previas),
+            "entran": entra, "salen": sale, "siguen": siguen, "cambian": cambia,
+            "razon": {**{r: nuevas[r]["detalle"]["razon_social"] for r in entra},
+                      **{r: previas[r].get("razon_social", "") for r in sale},
+                      **{r: nuevas[r]["detalle"]["razon_social"] for r in siguen}},
+            "motivo_cambio": {r: sorted(k for k in nuevas[r]["detalle"] if nuevas[r]["detalle"][k] != previas[r].get(k))
+                              for r in cambia}}
+
+
+def sql_deshacer(corte: str, previo: str | None) -> str:
+    """Repone las marcas vigentes al estado ANTERIOR a este corte a partir del historial (que se conserva
+    hasta aqui) y quita del historial lo que esta carga agrego. Exacto mientras no haya cargas posteriores."""
+    return f"""-- Deshace la carga SSCO del corte {corte} (cargar_ssco.py). Ejecutar en PGAdmin. Solo vale si es la ULTIMA carga.
+BEGIN;
+DELETE FROM ruc_marcas WHERE padron = 'ssco';
+INSERT INTO ruc_marcas (ruc, padron, desde, corte, detalle)
+SELECT ruc, 'ssco', NULLIF(detalle->>'firme', '')::date, DATE '{previo}', detalle
+FROM (SELECT DISTINCT ON (ruc) ruc, evento, detalle FROM ruc_marcas_hist
+      WHERE padron = 'ssco' AND corte < DATE '{corte}' ORDER BY ruc, corte DESC, id DESC) h
+WHERE evento <> 'sale';
+DELETE FROM ruc_marcas_hist WHERE padron = 'ssco' AND corte = DATE '{corte}';
+UPDATE padrones SET corte = DATE '{previo}' WHERE codigo = 'ssco';
+-- Debe coincidir con las marcas vigentes de antes de la carga:
+SELECT count(*) AS vigentes, max(corte) AS corte FROM ruc_marcas WHERE padron = 'ssco';
+COMMIT;
+""" if previo else "-- No habia una carga anterior: no hay estado al que volver.\n"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("xlsx"); ap.add_argument("--corte", required=True, type=date.fromisoformat)
@@ -118,18 +182,48 @@ def main():
            "publicacion_por_mes": dict(sorted(Counter((m["detalle"]["publicacion"] or "")[:7] for m in marcas).items())),
            "ejemplos": [m for m in marcas if len(m["detalle"]["representantes"]) > 1][:2] + marcas[:2]
                        + [m for m in marcas if any(r["publicado"] != r["doc"] for r in m["detalle"]["representantes"])][:4]}
+    rep["huella"] = huella(a.xlsx)
+    salida = os.path.join(CARPETA, f"dryrun_ssco_{a.corte.isoformat()}.json")
+    if a.aplicar:                                   # solo con el dry-run de ESTE archivo y ESTE corte
+        try:
+            previo = json.load(open(salida, encoding="utf-8"))
+        except OSError:
+            raise SystemExit(f"Falta el dry-run de este corte. Corre primero: --corte {a.corte} --dry-run")
+        if previo.get("huella") != rep["huella"] or previo.get("marcas") != len(marcas):
+            raise SystemExit("El archivo cambio desde el dry-run (otra huella). Repite el --dry-run.")
     if a.prueba or a.aplicar:
         import asyncio
         asyncio.run(aplicar("prueba_padron" if a.prueba else "public", marcas, a.corte))
         return
+    import asyncio
+    print(f"{len(filas)} filas → {len(marcas)} marcas SSCO ({len(set(m['ruc'][:2] for m in marcas))} prefijos: "
+          f"{dict(sorted(Counter(m['ruc'][:2] for m in marcas).items()))}); {n_multi} con varios representantes; "
+          f"documentos {dict(tipos.most_common())}; {len(problemas)} observaciones.")
+    cmp_ = asyncio.run(comparar(marcas))
+    if cmp_:
+        rep["comparacion"] = {k: (len(v) if isinstance(v, list) else v) for k, v in cmp_.items() if k not in ("razon", "motivo_cambio")}
+        print(f"\nContra lo cargado (corte {cmp_['corte_previo']}, {cmp_['vigentes_antes']:,} vigentes):")
+        print(f"  ENTRAN  {len(cmp_['entran']):,}   SALEN  {len(cmp_['salen']):,}   SIGUEN  {len(cmp_['siguen']):,} "
+              f"(de ellos con datos distintos: {len(cmp_['cambian']):,})")
+        for t, grupo in (("entran", cmp_["entran"]), ("salen", cmp_["salen"]), ("siguen", cmp_["siguen"])):
+            pref = Counter(r[:2] for r in grupo)
+            print(f"  {t}: por prefijo {dict(sorted(pref.items()))}")
+        for t, grupo in (("ENTRAN", cmp_["entran"]), ("SALEN", cmp_["salen"]), ("SIGUEN", cmp_["siguen"])):
+            for r in [x for x in grupo if x.startswith("20")][:3]:
+                print(f"    {t}: {r} | {cmp_['razon'].get(r, '')}")
+        if cmp_["cambian"]:
+            print(f"  campos que cambian en los que siguen: {dict(Counter(c for v in cmp_['motivo_cambio'].values() for c in v).most_common())}")
+        undo = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data-RUCS", f"deshacer_ssco_{a.corte.isoformat()}.sql")
+        open(undo, "w", encoding="utf-8").write(sql_deshacer(a.corte.isoformat(), cmp_["corte_previo"]))
+        print(f"  deshacer: {undo}")
     os.makedirs(CARPETA, exist_ok=True)
-    salida = os.path.join(CARPETA, f"dryrun_ssco_{a.corte.isoformat()}.json")
     json.dump(rep, open(salida, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    print(f"{len(filas)} filas → {len(marcas)} marcas SSCO; {n_multi} con varios representantes; "
-          f"documentos {dict(tipos.most_common())}; {len(problemas)} observaciones. Reporte: {salida}")
+    print(f"\nReporte: {salida}\nDRY-RUN: no se escribio nada.")
 
 
 def url_bd() -> str:
+    if os.environ.get("DATABASE_URL"):                  # como los demas cargadores: la variable manda sobre .env
+        return os.environ["DATABASE_URL"]
     for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"), encoding="utf-8"):
         m = re.match(r"^DATABASE_URL=(.+)", l.strip())
         if m:
@@ -151,6 +245,9 @@ async def aplicar(esquema: str, marcas: list[dict], corte: date):
         await conn.execute(sql)
         previas = {r["ruc"]: json.loads(r["detalle"]) for r in
                    await conn.fetch("SELECT ruc, detalle FROM ruc_marcas WHERE padron = 'ssco'")}
+        corte_actual = await conn.fetchval("SELECT corte FROM padrones WHERE codigo = 'ssco'")
+        if esquema == "public" and corte_actual and corte < corte_actual:
+            raise SystemExit(f"El corte {corte} es anterior al ya cargado ({corte_actual}): no se aplica.")
         nuevas = {m["ruc"]: m for m in marcas}
         entra = [r for r in nuevas if r not in previas]
         sale = [r for r in previas if r not in nuevas]
@@ -167,8 +264,10 @@ async def aplicar(esquema: str, marcas: list[dict], corte: date):
                 [(m["ruc"], date.fromisoformat(m["desde"]) if m["desde"] else None, corte,
                   json.dumps(m["detalle"], ensure_ascii=False)) for m in marcas])
             await conn.execute("UPDATE padrones SET corte = $1 WHERE codigo = 'ssco'", corte)
-        print(f"[{esquema}] SSCO al {corte}: {len(marcas)} marcas vigentes · historial: "
-              f"{len(entra)} entran, {len(sale)} salen, {len(cambia)} cambian.")
+        vigentes = await conn.fetchval("SELECT count(*) FROM ruc_marcas WHERE padron = 'ssco'")
+        en_hist = await conn.fetchval("SELECT count(*) FROM ruc_marcas_hist WHERE padron = 'ssco' AND corte = $1", corte)
+        print(f"[{esquema}] SSCO al {corte}: {len(marcas)} marcas vigentes ({vigentes} en la base) · historial: "
+              f"{len(entra)} entran, {len(sale)} salen, {len(cambia)} cambian ({en_hist} filas guardadas; lo anterior se conserva).")
     finally:
         await conn.close()
 
