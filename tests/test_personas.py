@@ -70,6 +70,17 @@ class AccesoSinSesion(unittest.IsolatedAsyncioTestCase):
         with mock.patch.object(distritos, "_socio", mock.AsyncMock(return_value=None)):
             self.assertFalse(await distritos.es_dueno(None, "150122"))
 
+    async def test_admin_lo_ve_en_cualquier_distrito(self):
+        socio = {"rol": "contador", "ubigeo": None, "persona_id": None, "admin": True}
+        with mock.patch.object(distritos, "_socio", mock.AsyncMock(return_value=socio)):
+            self.assertTrue(await distritos.es_dueno(None, "160108"))
+            self.assertFalse(await distritos.es_dueno(None, "999999"))         # ni inventado
+
+    async def test_sesion_sin_distrito_no_es_dueno(self):
+        socio = {"rol": "contador", "ubigeo": None, "persona_id": None, "admin": False}
+        with mock.patch.object(distritos, "_socio", mock.AsyncMock(return_value=socio)),              mock.patch.object(distritos, "acceso", mock.AsyncMock(return_value={"cupo": 0})):
+            self.assertFalse(await distritos.es_dueno(None, "160108"))
+
     async def test_otro_distrito_no_es_dueno(self):
         socio = {"rol": "contador", "ubigeo": "150131", "persona_id": None}
         with mock.patch.object(distritos, "_socio", mock.AsyncMock(return_value=socio)), \

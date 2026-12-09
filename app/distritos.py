@@ -422,7 +422,12 @@ async def api_guardar(payload: dict, request: Request):
 
 
 async def es_dueno(request: Request, ubigeo: str) -> bool:
-    """Hay sesion de contador y ese distrito es suyo (el propio o un adicional activo)."""
+    """Hay sesion y ese distrito es suyo (el propio o un adicional activo). Quien administra el Club
+    (ADMIN_DNI) lo ve en cualquier distrito: revisa lo que ven los socios. El enlace ?t= NO cuenta:
+    solo dice QUE distrito se muestra, no QUIEN lo mira."""
+    s = await _socio(request)
+    if s and s.get("admin") and ubigeo_ok(ubigeo):
+        return True
     return bool((await _distrito_permitido(request, ubigeo))[1])
 
 
