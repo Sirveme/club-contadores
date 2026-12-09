@@ -196,6 +196,22 @@ async def api_ssco_nombre(payload: dict, request: Request):
         {"ruc": r["ruc"], "desde": _fecha(r["desde"]), **json.loads(r["detalle"])} for r in rows[:20]]})
 
 
+@router.get("/api/ssco/lista")
+async def api_ssco_lista():
+    """La relacion SSCO COMPACTA para que el navegador cruce comprobantes sin enviar nada (Verificador por lote y
+    Conversor SIRE). Solo lo que SUNAT publica de la empresa: SIN representantes legales ni documentos de personas."""
+    if not ABIERTO:
+        return _cerrado()
+    rows = await db._pool.fetch(f"SELECT ruc, detalle FROM {ESQUEMA}.ruc_marcas WHERE padron = 'ssco'")
+    corte = await db._pool.fetchval(f"SELECT corte FROM {ESQUEMA}.padrones WHERE codigo = 'ssco'")
+    ssco = {}
+    for r in rows:
+        d = json.loads(r["detalle"]) if r["detalle"] else {}
+        ssco[r["ruc"]] = {k: d.get(k) or "" for k in ("razon_social", "resolucion", "emision", "firme", "publicacion")}
+    return JSONResponse({"ok": True, "corte": corte.isoformat() if corte else None, "ssco": ssco},
+                        headers={"Cache-Control": "public, max-age=1800"})
+
+
 @router.get("/verificador", response_class=HTMLResponse)
 async def pagina(request: Request):
     s = await club.socio_actual(request)

@@ -7,6 +7,9 @@
   const RUC = /(?<!\d)(10|15|17|20)\d{9}(?!\d)/g;
   const ORDEN = { rojo: 0, amarillo: 1, gris: 2, verde: 3 };
   let datos = null, filtro = "todos", orden = { col: "semaforo", asc: true };
+  // Reglas del riesgo SSCO (modulo compartido, se carga aparte; si falla, el resto del Verificador sigue igual).
+  let lote = null, feriados = new Set();
+  import("/static/js/riesgo-lote.js?v=1").then(async (m) => { lote = m; feriados = await m.cargarFeriados(); m.montar(); if (datos) pintar(); }).catch(() => {});
 
   const contar = () => {
     const n = new Set($("rucs").value.match(RUC) || []).size;
@@ -68,6 +71,7 @@
         `<li>${esc(r.nombre)} · <span class="mono">${esc(r.tipo)} ${esc(r.doc)}</span></li>`).join("");
       partes.push(`<div class="ssco-det"><b>Sujeto Sin Capacidad Operativa</b> · ${esc(d.resolucion || "")}
         ${lineaTiempo(d)}
+        ${lote ? lote.bloqueFechas(d, feriados) : ""}
         ${d.firme ? `<p class="aviso-riesgo">Si operaste con este contribuyente después de que la resolución quedó firme
           (<b>${esc(fechaCorta(d.firme))}</b>), revisa el sustento de esas operaciones.</p>` : ""}
         ${reps ? `<p><b>Representante legal:</b></p><ul>${reps}</ul>` : ""}</div>`);

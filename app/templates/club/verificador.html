@@ -43,6 +43,32 @@
     <p class="nota ver-nota">Toca una fila para ver el detalle: resolución SSCO con su representante legal, domicilio y locales anexos.</p>
   </section>
 
+  <section class="panel ver-riesgo" aria-label="Riesgo de operar con un SSCO">
+    <header class="panel-cab"><b style="color:var(--lv-premium)">¿Cuánto IGV está en riesgo?</b>
+      <span>RUC del proveedor + fecha de emisión del comprobante{% if ssco_al %} · relación SSCO al {{ ssco_al }}{% endif %}</span></header>
+    <div class="panel-cuerpo">
+      <form id="fRiesgo" novalidate>
+        <div class="ver-acciones">
+          <div class="campo"><label for="rgRuc">RUC del proveedor</label><input id="rgRuc" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="20XXXXXXXXX"></div>
+          <div class="campo"><label for="rgFecha">Fecha de emisión</label><input id="rgFecha" type="date" min="2000-01-01"></div>
+          <div class="campo"><label for="rgIgv">IGV (opcional)</label><input id="rgIgv" inputmode="decimal" autocomplete="off" placeholder="0.00"></div>
+          <button class="btn-ver" type="submit">Clasificar</button>
+        </div>
+      </form>
+      <details class="ver-lote">
+        <summary>Muchos comprobantes: sube un Excel o pega las filas</summary>
+        <p class="faint">Columnas: <b>RUC</b>, <b>Fecha de emisión</b> (DD/MM/AAAA) e <b>IGV</b>, con o sin fila de títulos. Se lee en tu equipo: ni las fechas ni los montos se envían a nuestro servidor.</p>
+        <div class="ver-acciones">
+          <label class="btn-sec ver-archivo">Elegir Excel (.xlsx)<input type="file" id="rgArchivo" accept=".xlsx" hidden></label>
+        </div>
+        <textarea id="rgTexto" rows="4" spellcheck="false" aria-label="Filas pegadas desde Excel" placeholder="20123456789&#9;15/06/2023&#9;180.50"></textarea>
+        <button type="button" class="btn-sec" id="rgPegar">Usar lo pegado</button>
+      </details>
+      <div id="rRiesgo" aria-live="polite"></div>
+      <p class="faint ssco-aviso">Información orientativa, no es asesoría legal; confirma en la relación oficial de SUNAT.</p>
+    </div>
+  </section>
+
   <section class="panel ver-ssco" aria-label="Buscar en la lista SSCO">
     <header class="panel-cab"><b style="color:var(--lv-premium)">¿Está en la lista SSCO?</b>
       <span>Busca por nombre del representante legal o de la empresa, solo dentro de la lista SSCO{% if ssco_al %} · al {{ ssco_al }}{% endif %}</span></header>
@@ -58,5 +84,5 @@
 {% endblock %}
 {% block estado %}<span id="estadoTxt">Listo</span>{% endblock %}
 {% block scripts %}
-<script src="/static/js/club-verificador.js?v=6" defer></script>
+<script src="/static/js/club-verificador.js?v=7" defer></script>
 {% endblock %}

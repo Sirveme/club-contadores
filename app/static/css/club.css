@@ -436,3 +436,27 @@ a { color: inherit; }
 /* Verificador: aviso de que la lista es parte de un plan (un RUC suelto no lo pide) */
 .ver-plan { display: block; margin-top: 6px; padding: 6px 9px; border-left: 2px solid var(--lv-cuenta); background: var(--cell-2); color: var(--fg); }
 .ver-plan a { font-weight: 600; white-space: nowrap; }
+
+/* Riesgo SSCO: fechas por RUC y clasificacion de comprobantes */
+.ssco-fechas { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 6px 18px; margin: 10px 0 4px; }
+.ssco-fechas dt { color: var(--muted); font-size: .85em; text-transform: uppercase; letter-spacing: .05em; }
+.ssco-fechas dd { margin: 0; font-family: var(--mono); }
+.ssco-fechas dd small { font-family: inherit; color: var(--muted); }
+.ssco-fechas .ambar dd { color: color-mix(in srgb, var(--sem-amarillo) 75%, var(--fg)); }
+.ssco-aviso { margin: 8px 0 0; font-size: .88em; }
+.ver-riesgo { margin-top: 12px; }
+.ver-lote { margin-top: 12px; } .ver-lote summary { cursor: pointer; color: var(--accent); }
+.ver-lote textarea { width: 100%; box-sizing: border-box; margin: 8px 0; background: var(--bg); color: var(--fg); border: 1px solid var(--grid); padding: 8px; font-family: var(--mono); }
+.ver-archivo { cursor: pointer; }
+.ssco-resumen { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; margin: 14px 0 10px; }
+.ssco-total { display: grid; gap: 2px; padding: 10px 14px; border-left: 3px solid var(--sem-rojo); background: color-mix(in srgb, var(--sem-rojo) 7%, var(--bg)); }
+.ssco-total small { color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.ssco-total b { font-family: var(--mono); font-size: 1.5em; }
+.ssco-total span { color: var(--muted); font-size: .88em; }
+.ssco-zonas { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ssco-tabla td:last-child { white-space: normal; min-width: 18em; }
+.ver-riesgo .ver-acciones .campo { flex: 1 1 140px; min-width: 0; }
+.ver-riesgo .campo input { width: 100%; box-sizing: border-box; min-width: 0; }
+.ver-riesgo .btn-ver { box-sizing: border-box; flex: 1 1 140px; max-width: 100%; }
+.ver-riesgo .panel-cuerpo { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+#pSsco .panel-cuerpo { grid-template-columns: minmax(0, 1fr); }

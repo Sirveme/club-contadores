@@ -135,6 +135,20 @@ export async function generarExcel(estado, spec, { imprimir = false, plantilla =
   if (!estado.hallazgos.length && !avisos.length) estilar(wo.addRow(["", "", "", "Sin observaciones."]).getCell(4), P);
   wo.columns.forEach((col, i) => { col.width = [6, 34, 13, 100][i]; });
 
+  // --- Hoja SSCO: proveedores de la relacion SSCO y el IGV en riesgo (cruce hecho en este equipo) ---------
+  if (estado.ssco && estado.ssco.marcadas.length) {
+    const wsc = wb.addWorksheet("SSCO", { views: vista });
+    wsc.addRow(["Fila", "RUC proveedor", "Razón social", "Fecha de emisión", "IGV (S/)", "Zona", "Qué significa"]).eachCell(c => estilar(c, P, { cab: true }));
+    for (const m of estado.ssco.marcadas) {
+      const fondo = m.riesgo.semaforo === "rojo" ? P.err : m.riesgo.semaforo === "ambar" ? P.adv : null;
+      wsc.addRow([m.n, m.ruc, m.razon, m.emision, m.igv / 100, m.riesgo.nombre, m.riesgo.motivo]).eachCell({ includeEmpty: true }, (c, i) =>
+        estilar(c, P, { fill: fondo, color: fondo ? (m.riesgo.semaforo === "rojo" ? P.errTxt : P.advTxt) : null, num: i === 5 ? "#,##0.00" : i === 2 || i === 4 ? "@" : null }));
+    }
+    wsc.addRow([]);
+    estilar(wsc.addRow(["", "", "", "", estado.ssco.igvEnRiesgo / 100, "IGV en riesgo", `Relación SSCO al ${estado.ssco.corte}. ${estado.ssco.igvConPlazo ? "Incluye " + (estado.ssco.igvConPlazo / 100).toFixed(2) + " con plazo de revisión vigente. " : ""}Información orientativa, no es asesoría legal; confirma en la relación oficial de SUNAT.`]).getCell(5), P, { bold: true, num: "#,##0.00" });
+    wsc.columns.forEach((col, i) => { col.width = [6, 14, 40, 14, 14, 30, 100][i]; });
+  }
+
   // --- Hoja Acerca de -----------------------------------------------------------------------------
   const wa = wb.addWorksheet("Acerca de", { views: [{ showGridLines: false }] });
   [["Conversor SIRE · Perú Sistemas Pro"], [`Archivo: ${estado.propuesta.nombre}`], [`Generado: ${new Date().toLocaleString("es-PE")}`],

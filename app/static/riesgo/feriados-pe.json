@@ -1,0 +1,705 @@
+{
+ "_nota": "Tabla EDITABLE de feriados del Perú para contar días hábiles del plazo de revisión SSCO. Agrega aquí los días no laborables que decrete el Gobierno (tipo 'no_laborable'): también se descuentan. Sábados y domingos se descuentan siempre. Revisa cada año contra El Peruano / gob.pe/feriados.",
+ "feriados": [
+  {
+   "fecha": "2022-01-01",
+   "nombre": "Año Nuevo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2022-04-14",
+   "nombre": "Jueves Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2022-04-15",
+   "nombre": "Viernes Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2022-05-01",
+   "nombre": "Día del Trabajo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2022-06-29",
+   "nombre": "San Pedro y San Pablo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2022-07-28",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2022-07-29",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2022-08-30",
+   "nombre": "Santa Rosa de Lima",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2022-10-08",
+   "nombre": "Combate de Angamos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2022-11-01",
+   "nombre": "Todos los Santos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2022-12-08",
+   "nombre": "Inmaculada Concepción",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2022-12-25",
+   "nombre": "Navidad",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2023-01-01",
+   "nombre": "Año Nuevo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2023-04-06",
+   "nombre": "Jueves Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2023-04-07",
+   "nombre": "Viernes Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2023-05-01",
+   "nombre": "Día del Trabajo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2023-06-07",
+   "nombre": "Batalla de Arica y Día de la Bandera",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2023-06-29",
+   "nombre": "San Pedro y San Pablo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2023-07-23",
+   "nombre": "Día de la Fuerza Aérea",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2023-07-28",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2023-07-29",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2023-08-06",
+   "nombre": "Batalla de Junín",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2023-08-30",
+   "nombre": "Santa Rosa de Lima",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2023-10-08",
+   "nombre": "Combate de Angamos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2023-11-01",
+   "nombre": "Todos los Santos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2023-12-08",
+   "nombre": "Inmaculada Concepción",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2023-12-09",
+   "nombre": "Batalla de Ayacucho",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2023-12-25",
+   "nombre": "Navidad",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2024-01-01",
+   "nombre": "Año Nuevo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2024-03-28",
+   "nombre": "Jueves Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2024-03-29",
+   "nombre": "Viernes Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2024-05-01",
+   "nombre": "Día del Trabajo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2024-06-07",
+   "nombre": "Batalla de Arica y Día de la Bandera",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2024-06-29",
+   "nombre": "San Pedro y San Pablo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2024-07-23",
+   "nombre": "Día de la Fuerza Aérea",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2024-07-28",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2024-07-29",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2024-08-06",
+   "nombre": "Batalla de Junín",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2024-08-30",
+   "nombre": "Santa Rosa de Lima",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2024-10-08",
+   "nombre": "Combate de Angamos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2024-11-01",
+   "nombre": "Todos los Santos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2024-12-08",
+   "nombre": "Inmaculada Concepción",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2024-12-09",
+   "nombre": "Batalla de Ayacucho",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2024-12-25",
+   "nombre": "Navidad",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2025-01-01",
+   "nombre": "Año Nuevo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2025-04-17",
+   "nombre": "Jueves Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2025-04-18",
+   "nombre": "Viernes Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2025-05-01",
+   "nombre": "Día del Trabajo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2025-06-07",
+   "nombre": "Batalla de Arica y Día de la Bandera",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2025-06-29",
+   "nombre": "San Pedro y San Pablo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2025-07-23",
+   "nombre": "Día de la Fuerza Aérea",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2025-07-28",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2025-07-29",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2025-08-06",
+   "nombre": "Batalla de Junín",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2025-08-30",
+   "nombre": "Santa Rosa de Lima",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2025-10-08",
+   "nombre": "Combate de Angamos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2025-11-01",
+   "nombre": "Todos los Santos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2025-12-08",
+   "nombre": "Inmaculada Concepción",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2025-12-09",
+   "nombre": "Batalla de Ayacucho",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2025-12-25",
+   "nombre": "Navidad",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2026-01-01",
+   "nombre": "Año Nuevo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2026-04-02",
+   "nombre": "Jueves Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2026-04-03",
+   "nombre": "Viernes Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2026-05-01",
+   "nombre": "Día del Trabajo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2026-06-07",
+   "nombre": "Batalla de Arica y Día de la Bandera",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2026-06-29",
+   "nombre": "San Pedro y San Pablo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2026-07-23",
+   "nombre": "Día de la Fuerza Aérea",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2026-07-28",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2026-07-29",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2026-08-06",
+   "nombre": "Batalla de Junín",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2026-08-30",
+   "nombre": "Santa Rosa de Lima",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2026-10-08",
+   "nombre": "Combate de Angamos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2026-11-01",
+   "nombre": "Todos los Santos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2026-12-08",
+   "nombre": "Inmaculada Concepción",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2026-12-09",
+   "nombre": "Batalla de Ayacucho",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2026-12-25",
+   "nombre": "Navidad",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2027-01-01",
+   "nombre": "Año Nuevo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2027-03-25",
+   "nombre": "Jueves Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2027-03-26",
+   "nombre": "Viernes Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2027-05-01",
+   "nombre": "Día del Trabajo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2027-06-07",
+   "nombre": "Batalla de Arica y Día de la Bandera",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2027-06-29",
+   "nombre": "San Pedro y San Pablo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2027-07-23",
+   "nombre": "Día de la Fuerza Aérea",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2027-07-28",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2027-07-29",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2027-08-06",
+   "nombre": "Batalla de Junín",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2027-08-30",
+   "nombre": "Santa Rosa de Lima",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2027-10-08",
+   "nombre": "Combate de Angamos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2027-11-01",
+   "nombre": "Todos los Santos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2027-12-08",
+   "nombre": "Inmaculada Concepción",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2027-12-09",
+   "nombre": "Batalla de Ayacucho",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2027-12-25",
+   "nombre": "Navidad",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2028-01-01",
+   "nombre": "Año Nuevo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2028-04-13",
+   "nombre": "Jueves Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2028-04-14",
+   "nombre": "Viernes Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2028-05-01",
+   "nombre": "Día del Trabajo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2028-06-07",
+   "nombre": "Batalla de Arica y Día de la Bandera",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2028-06-29",
+   "nombre": "San Pedro y San Pablo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2028-07-23",
+   "nombre": "Día de la Fuerza Aérea",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2028-07-28",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2028-07-29",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2028-08-06",
+   "nombre": "Batalla de Junín",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2028-08-30",
+   "nombre": "Santa Rosa de Lima",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2028-10-08",
+   "nombre": "Combate de Angamos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2028-11-01",
+   "nombre": "Todos los Santos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2028-12-08",
+   "nombre": "Inmaculada Concepción",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2028-12-09",
+   "nombre": "Batalla de Ayacucho",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2028-12-25",
+   "nombre": "Navidad",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2029-01-01",
+   "nombre": "Año Nuevo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2029-03-29",
+   "nombre": "Jueves Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2029-03-30",
+   "nombre": "Viernes Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2029-05-01",
+   "nombre": "Día del Trabajo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2029-06-07",
+   "nombre": "Batalla de Arica y Día de la Bandera",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2029-06-29",
+   "nombre": "San Pedro y San Pablo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2029-07-23",
+   "nombre": "Día de la Fuerza Aérea",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2029-07-28",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2029-07-29",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2029-08-06",
+   "nombre": "Batalla de Junín",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2029-08-30",
+   "nombre": "Santa Rosa de Lima",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2029-10-08",
+   "nombre": "Combate de Angamos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2029-11-01",
+   "nombre": "Todos los Santos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2029-12-08",
+   "nombre": "Inmaculada Concepción",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2029-12-09",
+   "nombre": "Batalla de Ayacucho",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2029-12-25",
+   "nombre": "Navidad",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2030-01-01",
+   "nombre": "Año Nuevo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2030-04-18",
+   "nombre": "Jueves Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2030-04-19",
+   "nombre": "Viernes Santo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2030-05-01",
+   "nombre": "Día del Trabajo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2030-06-07",
+   "nombre": "Batalla de Arica y Día de la Bandera",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2030-06-29",
+   "nombre": "San Pedro y San Pablo",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2030-07-23",
+   "nombre": "Día de la Fuerza Aérea",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2030-07-28",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2030-07-29",
+   "nombre": "Fiestas Patrias",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2030-08-06",
+   "nombre": "Batalla de Junín",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2030-08-30",
+   "nombre": "Santa Rosa de Lima",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2030-10-08",
+   "nombre": "Combate de Angamos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2030-11-01",
+   "nombre": "Todos los Santos",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2030-12-08",
+   "nombre": "Inmaculada Concepción",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2030-12-09",
+   "nombre": "Batalla de Ayacucho",
+   "tipo": "feriado"
+  },
+  {
+   "fecha": "2030-12-25",
+   "nombre": "Navidad",
+   "tipo": "feriado"
+  }
+ ]
+}

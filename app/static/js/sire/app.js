@@ -1,6 +1,7 @@
 // Conversor SIRE · pantalla (modo local). Lee el archivo EN EL NAVEGADOR: no se sube a ninguna parte.
 // Los textos del archivo se pintan siempre con textContent (nunca como HTML).
 import * as M from "./motor.js?v=6";
+import * as S from "/static/js/riesgo-ssco.js?v=1";
 
 const $ = id => document.getElementById(id);
 const CAP = JSON.parse(document.currentScript?.dataset.capacidades || document.querySelector("script[data-capacidades]")?.dataset.capacidades || "{}");
@@ -49,7 +50,7 @@ async function leer(archivos) {
     let propuesta = null, resumen = null;
     const excel = archivos.find(a => /\.xlsx$/i.test(a.name));
     if (excel) {                                      // el Excel del conversor (corregido) o la plantilla llena
-      const { leerExcel } = await import("./excel.js?v=6");
+      const { leerExcel } = await import("./excel.js?v=7");
       const t = M.filasDeTabla(await leerExcel(await excel.arrayBuffer()), spec);
       return cargarFilas(t.filas, t.avisos, { nombre: excel.name, origen: excel.name, codificacion: "Excel" });
     }
@@ -92,7 +93,7 @@ $("bPegado").addEventListener("click", async () => {
 $("bPlantilla").addEventListener("click", async () => {
   try {
     await cargarSpec();
-    const { generarExcel } = await import("./excel.js?v=6");
+    const { generarExcel } = await import("./excel.js?v=7");
     const vacio = { filas: [], hallazgos: [], avisos: [], totales: M.totales([], spec), propuesta: { nombre: "plantilla-compras-sire" }, perfil: {} };
     bajar(await generarExcel(vacio, spec, { plantilla: true }), "plantilla-compras-sire.xlsx");
   } catch (e) { msg("No pudimos armar la plantilla: " + (e.message || e), "err"); }
@@ -161,6 +162,7 @@ function pintar({ guia = true } = {}) {
   pintarCorrecciones();
   pintarActividad(f0[1]);
   pintarTotales();
+  pintarSsco();
   pintar621();
   pintarDetalle();
   pintarReemplazo();
@@ -218,6 +220,61 @@ function pintarTotales() {
       : el("div", { class: "msg err sire-cuadre" }, el("b", { texto: "No cuadra con el resumen. " }),
           el("ul", {}, c.diferencias.slice(0, 8).map(d => el("li", { texto: `${d.tipo} · ${d.campo}: resumen ${d.centimos ? M.soles(d.resumen) : d.resumen}, archivo ${d.centimos ? M.soles(d.nuestro) : d.nuestro}` })))));
   } catch (e) { caja.replaceChildren(el("div", { class: "msg err sire-cuadre", texto: e.message })); }
+}
+
+// --- Proveedores SSCO (riesgo del IGV) ----------------------------------------------------------------
+// La relacion SSCO (publica) viaja AL navegador y el cruce se hace aqui: ningun RUC, fecha ni monto de tus compras sale de tu equipo.
+let baseSsco = null;
+const cargarBaseSsco = () => baseSsco ||= Promise.all([
+  fetch("/api/ssco/lista").then(r => r.json()), fetch("/static/riesgo/feriados-pe.json?v=1").then(r => r.json())])
+  .then(([lista, fer]) => lista.ok ? { lista, feriados: S.feriadosDe(fer) } : Promise.reject(new Error(lista.error || "sin lista")))
+  .catch(e => { baseSsco = null; throw e; });
+const hoyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+export function cruzarSsco(filas, base, hoy) {
+  const marcadas = [];
+  for (const f of filas) {
+    const c = f.c, ruc = c[12] === "6" ? String(c[13] || "").trim() : "";
+    const d = /^\d{11}$/.test(ruc) ? S.detalleDe(base.lista, ruc) : null;
+    if (!d) continue;
+    const tc = !c[26] || c[26] === "PEN" ? 1 : Number(c[27]) || 0;
+    const igv = Math.round(((M.centimos(c[16] || "0") ?? 0) + (M.centimos(c[18] || "0") ?? 0) + (M.centimos(c[20] || "0") ?? 0)) * tc);
+    marcadas.push({ n: f.n, ruc, razon: d.razon_social || c[14], emision: c[5], igv, riesgo: S.clasificar(d, c[5], hoy, base.feriados) });
+  }
+  const afecta = marcadas.filter(m => m.riesgo.afecta);
+  return { marcadas, corte: base.lista.corte, hoy, igvEnRiesgo: afecta.reduce((t, m) => t + m.igv, 0),
+    igvConPlazo: marcadas.filter(m => m.riesgo.zona === "retro_vigente").reduce((t, m) => t + m.igv, 0),
+    porFila: new Map(marcadas.map(m => [m.n, m])) };
+}
+
+function pintarSsco() {
+  const caja = $("ssco"), pan = $("pSsco");
+  const mia = estado;
+  if (mia.ssco) { dibujarSsco(); return; }
+  cargarBaseSsco().then(base => {
+    if (estado !== mia) return;                                   // ya cargaron otro archivo
+    mia.ssco = cruzarSsco(mia.filas, base, hoyLocal());
+    dibujarSsco(); pintarDetalle();
+  }).catch(() => { if (estado === mia) { pan.hidden = false; caja.replaceChildren(el("p", { class: "faint", texto: "No pudimos cargar la relación SSCO ahora; el resto del conversor no se afecta." })); } });
+}
+function dibujarSsco() {
+  const s = estado.ssco, pan = $("pSsco");
+  pan.hidden = !s.marcadas.length;
+  if (!s.marcadas.length) return;
+  $("tagSsco").textContent = `${s.marcadas.length} comprobante${s.marcadas.length === 1 ? "" : "s"}`; $("tagSsco").hidden = false;
+  const porProv = new Map();
+  for (const m of s.marcadas) { if (!porProv.has(m.ruc)) porProv.set(m.ruc, { razon: m.razon, n: 0, igv: 0, zonas: new Set() }); const g = porProv.get(m.ruc); g.n++; g.igv += m.igv; g.zonas.add(m.riesgo.zona); }
+  const sem = z => ({ verde: "verde", ambar: "amarillo", rojo: "rojo", gris: "gris" })[S.ZONAS[z].semaforo];
+  const chips = zonas => [...zonas].map(z => el("span", { class: "chip-sem " + sem(z) }, el("s", { class: "sem " + sem(z) }), S.ZONAS[z].nombre));
+  $("ssco").replaceChildren(
+    el("div", { class: "msg err sire-cuadre" }, el("b", { texto: `IGV en riesgo: S/ ${M.soles(s.igvEnRiesgo)}. ` }),
+      `Tus compras incluyen proveedores de la relación SSCO (al ${S.aDMY(s.corte)}).`, s.igvConPlazo ? ` De ese IGV, S/ ${M.soles(s.igvConPlazo)} aún está dentro del plazo de revisión.` : ""),
+    el("div", { class: "tabla-wrap" }, el("table", { class: "tabla" },
+      el("thead", {}, el("tr", {}, ["Proveedor", "Comprobantes", "IGV", "Zona"].map((t, i) => el("th", { class: i === 1 || i === 2 ? "num" : "", texto: t })))),
+      el("tbody", {}, [...porProv.entries()].map(([ruc, g]) => el("tr", {}, el("td", {}, el("span", { class: "mono" }, R(ruc)), " ", N(g.razon)),
+        el("td", { class: "num", texto: String(g.n) }), el("td", { class: "num", texto: M.soles(g.igv) }), el("td", {}, chips(g.zonas))))))),
+    el("p", { class: "faint", texto: "Zonas: efectos plenos (emitido después de la publicación), retroactivo con plazo de revisión vigente o vencido (30 días hábiles desde la publicación), fuera de alcance (antes del 20/03/2022) y fuera del plazo de publicación. El cruce se hizo en tu equipo." }),
+    el("p", { class: "faint", texto: S.AVISO }));
 }
 
 // --- Actividad / marcas del generador ---------------------------------------------------------------
@@ -315,7 +372,9 @@ function pintarDetalle() {
       el("td", { class: "num", texto: M.soles(bi) }), el("td", { class: "num", texto: M.soles(igv) }), el("td", { class: "num", texto: montoTxt(c[21]) }),
       el("td", { class: "num", texto: montoTxt(c[25]) }), el("td", { class: "mono", texto: c[26] }),
       el("td", { class: "obs" }, e ? el("span", { class: "e", texto: `${e} error${e === 1 ? "" : "es"}` }) : null, e && a ? " · " : null,
-        a ? el("span", { class: "a", texto: `${a} advertencia${a === 1 ? "" : "s"}` }) : null, !hs.length && !marca ? "—" : null, marca)));
+        a ? el("span", { class: "a", texto: `${a} advertencia${a === 1 ? "" : "s"}` }) : null, !hs.length && !marca && !estado.ssco?.porFila.has(f.n) ? "—" : null, marca,
+        estado.ssco?.porFila.has(f.n) ? el("span", { class: "sire-ssco-chip " + estado.ssco.porFila.get(f.n).riesgo.semaforo, title: estado.ssco.porFila.get(f.n).riesgo.motivo,
+          texto: `SSCO · ${estado.ssco.porFila.get(f.n).riesgo.nombre}` }) : null)));
     if (esta) cuerpo.push(el("tr", { class: "detalle" }, el("td", { colspan: "11" }, detalleFila(f, hs))));
   }
   $("det").classList.toggle("editando", vista.some(f => f.n === abierta));
@@ -496,7 +555,7 @@ async function descargar(imprimir) {
   const b1 = $("bExcel"), b2 = $("bImprimir");
   b1.disabled = b2.disabled = true; $("descMsg").textContent = "Armando el Excel en tu equipo…";
   try {
-    const { generarExcel } = await import("./excel.js?v=6");
+    const { generarExcel } = await import("./excel.js?v=7");
     const blob = await generarExcel({ ...estado, perfil }, spec, { imprimir });
     const base = estado.propuesta.nombre.replace(/(-imprimir)?\.(txt|zip|xlsx)$/i, "");
     bajar(blob, `${base}${imprimir ? "-imprimir" : ""}.xlsx`);

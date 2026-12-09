@@ -206,3 +206,8 @@
 .sire-dicc-lista small { color: var(--muted); }
 .sire-dicc-cab { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .sire-dicc-cab .sire-tag { margin-left: 0; }
+.sire-ssco-chip { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 10px; font-size: .85em; border: 1px solid var(--grid); }
+.sire-ssco-chip.rojo { color: color-mix(in srgb, var(--sem-rojo) 80%, var(--fg)); border-color: var(--sem-rojo); }
+.sire-ssco-chip.ambar { color: color-mix(in srgb, var(--sem-amarillo) 80%, var(--fg)); border-color: var(--sem-amarillo); }
+.sire-ssco-chip.gris, .sire-ssco-chip.verde { color: var(--muted); }
+#pSsco .panel-cuerpo { grid-template-columns: minmax(0, 1fr); }
