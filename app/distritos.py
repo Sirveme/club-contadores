@@ -83,6 +83,7 @@ TX = {
     "d_personas": "Personas con negocio",
     "d_ingresar": "Ingresa para ver las personas con negocio",
     "d_comercial": "Nombre comercial: {nombre}",
+    "d_direccion": "Dirección: {direccion}",
     "d_inscrita": "Inscrita el {fecha}",
     "d_nota": "Solo negocios: no cuenta a quien saca RUC sin empresa (independientes).",
     "d_nota_sin_separar": "En los meses marcados no tenemos ese dato para las personas: muestran solo las empresas.",

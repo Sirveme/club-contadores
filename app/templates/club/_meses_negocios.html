@@ -3,7 +3,7 @@
         <li><b>{{ n.razon_social }}</b>
           <span>{% if n.fecha %}{{ tx.d_inscrita.format(fecha=n.fecha) }} · {% endif %}RUC {{ n.ruc }}{% if n.descripcion %} · {{ n.descripcion }}{% endif %}</span>
           {% if n.nombre_comercial %}<span>{{ tx.d_comercial.format(nombre=n.nombre_comercial) }}</span>{% endif %}
-          {% if n.direccion %}<span>{{ n.direccion }}</span>{% endif %}</li>
+          {% if n.direccion %}<span class="dist-dir">{{ tx.d_direccion.format(direccion=n.direccion) }}</span>{% endif %}</li>
 {% endmacro %}
     {% for m in meses %}
     <details class="dist-mes"{% if loop.first %} open{% endif %}>
