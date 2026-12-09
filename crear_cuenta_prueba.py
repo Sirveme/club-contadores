@@ -12,10 +12,12 @@ Marcas para reconocerla, excluirla de metricas y borrarla:
   suscriptores.origen         = 'cuenta_prueba'
 
 Ingreso: /ingresar con el DNI 99999999 y la clave (Argon2). No hay codigo por WhatsApp/SMS ni enlace.
+La clave la escribes TU al aplicar (entrada oculta, con confirmacion, minimo 8 caracteres). No se acepta
+por linea de comandos, no se imprime y no se guarda: solo queda su hash.
 
 Uso:
   python crear_cuenta_prueba.py --dry-run                  # solo lectura: dice que haria
-  python crear_cuenta_prueba.py --aplicar                  # crea; imprime la clave UNA vez
+  python crear_cuenta_prueba.py --aplicar                  # crea; te pide la clave por teclado
   python crear_cuenta_prueba.py --aplicar --nueva-clave    # cambia la clave de la cuenta ya creada
 Deshacer (tambien borra lo que el ensayo cree a su nombre): data-RUCS/deshacer_cuenta_prueba.sql
 """
@@ -23,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import getpass
 import os
 import secrets
 import sys
@@ -37,6 +40,25 @@ WHATSAPP = "967317946"
 UBIGEO, DISTRITO = "160108", "PUNCHANA"
 MARCA = "CUENTA_PRUEBA"
 ORIGEN = "cuenta_prueba"
+
+
+CLAVE_MIN = 8
+
+
+def pedir_clave() -> str:
+    """Pide la clave con entrada oculta, la confirma y exige el minimo. Hasta 3 intentos."""
+    if not sys.stdin.isatty():
+        sys.exit("La clave se escribe por teclado: ejecuta el script en una consola, no con la entrada redirigida.")
+    for _ in range(3):
+        c1 = getpass.getpass(f"Clave para la cuenta de prueba (minimo {CLAVE_MIN} caracteres): ")
+        if len(c1) < CLAVE_MIN:
+            print(f"  Muy corta: minimo {CLAVE_MIN} caracteres.")
+            continue
+        if getpass.getpass("Repite la clave: ") != c1:
+            print("  No coinciden.")
+            continue
+        return c1
+    sys.exit("Tres intentos sin una clave valida: no se creo nada.")
 
 
 def dv_ruc(base10: str) -> str:
@@ -74,11 +96,10 @@ async def ejecutar(aplicar: bool, nueva_clave: bool):
         if not aplicar:
             print("\nDRY-RUN: no se escribio nada.")
             return
-        clave = None
+        hash_ = None
+        if not p or nueva_clave:                       # se pide ANTES de escribir; en memoria solo el hash
+            hash_ = PasswordHasher().hash(pedir_clave())
         async with conn.transaction():
-            if not p or nueva_clave:
-                clave = secrets.token_urlsafe(12)
-                hash_ = PasswordHasher().hash(clave)
             if not p:
                 pid = await conn.fetchval(
                     """INSERT INTO personas (dni, nombre_completo, nombres, apellido_paterno, apellido_materno, nombre_verificado,
@@ -105,12 +126,10 @@ async def ejecutar(aplicar: bool, nueva_clave: bool):
                        VALUES ($1, $2, 'contador', 'titular', 'dni_en_ruc', 'padron', false, true, $3, $4, $5, false, $6, $7)""",
                     pid, RUC, NOMBRE, UBIGEO, DISTRITO, sid, ORIGEN)
         print("\nHecho (COMMIT).")
-        if clave:
-            print(f"  Ingreso:  DNI {DNI}   Clave: {clave}")
-            print("  (esta clave no se guarda en ningun lado: anotala ahora)")
+        if hash_:
+            print(f"  Ingreso: /ingresar con el DNI {DNI} y la clave que acabas de escribir.")
         else:
-            print("  La cuenta ya existia: su clave no cambia (usa --nueva-clave para generar otra).")
-        print("  Para deshacer: data-RUCS/deshacer_cuenta_prueba.sql")
+            print("  La cuenta ya existia: su clave no cambia (usa --nueva-clave para cambiarla).")
     finally:
         await conn.close()
 
