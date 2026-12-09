@@ -72,6 +72,44 @@ def representantes(doc_celda, nombres_celda) -> tuple[list[dict], bool]:
     return out, cuadra
 
 
+def limpiar(t) -> str:
+    """Texto como se muestra: solo colapsa espacios multiples y recorta bordes (nada mas)."""
+    return re.sub(r"\s+", " ", str(t or "")).strip()
+
+
+_XHEX = re.compile(r"_x([0-9A-Fa-f]{4})_")
+_APOS = {chr(0x92): chr(0x2019), chr(0x2019): chr(0x2019)}   #  (Windows-1252 mal leido) y la comilla ’ son la misma
+
+
+def clave_texto(t) -> str:
+    """SOLO para comparar: el caracter que Excel dano ('_x0092_') equivale al real ('' o la comilla ’)."""
+    t = _XHEX.sub(lambda m: chr(int(m.group(1), 16)), limpiar(t))
+    return "".join(_APOS.get(c, c) for c in t)
+
+
+def canonico(d: dict) -> dict:
+    """Detalle comparable: domicilio y razon social por su clave; lo demas tal cual."""
+    return {**{k: v for k, v in d.items() if not k.startswith("_")},
+            "razon_social": clave_texto(d.get("razon_social")), "domicilio": clave_texto(d.get("domicilio"))}
+
+
+def es_correccion_resolucion(antes: dict, ahora: dict) -> bool:
+    """Cambia SOLO el numero de resolucion y las fechas (emision, firmeza, publicacion) son las mismas."""
+    return (antes.get("resolucion") != ahora.get("resolucion")
+            and all(antes.get(k) == ahora.get(k) for k in ("emision", "firme", "publicacion")))
+
+
+def diferencias(previas: dict, nuevas_detalle: dict) -> dict:
+    """Entran / salen / siguen / cambian (cambio REAL, ignorando espacios y el caracter dañado de Excel)
+    y, dentro de los que cambian, las correcciones de resolucion."""
+    entra = sorted(r for r in nuevas_detalle if r not in previas)
+    sale = sorted(r for r in previas if r not in nuevas_detalle)
+    siguen = sorted(r for r in nuevas_detalle if r in previas)
+    cambia = [r for r in siguen if canonico(previas[r]) != canonico(nuevas_detalle[r])]
+    correcciones = [r for r in cambia if es_correccion_resolucion(previas[r], nuevas_detalle[r])]
+    return {"entra": entra, "sale": sale, "siguen": siguen, "cambia": cambia, "correcciones": correcciones}
+
+
 def fecha(v):
     return v.date().isoformat() if isinstance(v, datetime) else (v.isoformat() if isinstance(v, date) else None)
 
@@ -112,17 +150,19 @@ async def comparar(marcas: list[dict]) -> dict | None:
     finally:
         await conn.close()
     nuevas = {m["ruc"]: m for m in marcas}
-    entra = sorted(r for r in nuevas if r not in previas)
-    sale = sorted(r for r in previas if r not in nuevas)
-    siguen = sorted(r for r in nuevas if r in previas)
-    cambia = [r for r in siguen if previas[r] != nuevas[r]["detalle"]]
+    dif = diferencias(previas, {r: m["detalle"] for r, m in nuevas.items()})
+    entra, sale, siguen, cambia = dif["entra"], dif["sale"], dif["siguen"], dif["cambia"]
     return {"corte_previo": corte_prev.isoformat() if corte_prev else None, "vigentes_antes": len(previas),
             "entran": entra, "salen": sale, "siguen": siguen, "cambian": cambia,
+            "correcciones_resolucion": dif["correcciones"],
+            "solo_formato": [r for r in siguen if r not in set(cambia) and previas[r] != nuevas[r]["detalle"]],
             "razon": {**{r: nuevas[r]["detalle"]["razon_social"] for r in entra},
                       **{r: previas[r].get("razon_social", "") for r in sale},
                       **{r: nuevas[r]["detalle"]["razon_social"] for r in siguen}},
-            "motivo_cambio": {r: sorted(k for k in nuevas[r]["detalle"] if nuevas[r]["detalle"][k] != previas[r].get(k))
-                              for r in cambia}}
+            "motivo_cambio": {r: sorted(k for k in nuevas[r]["detalle"] if canonico(nuevas[r]["detalle"])[k] != canonico(previas[r]).get(k))
+                              for r in cambia},
+            "detalle_correcciones": {r: {"antes": previas[r].get("resolucion"), "ahora": nuevas[r]["detalle"]["resolucion"]}
+                                     for r in dif["correcciones"]}}
 
 
 def sql_deshacer(corte: str, previo: str | None) -> str:
@@ -132,7 +172,7 @@ def sql_deshacer(corte: str, previo: str | None) -> str:
 BEGIN;
 DELETE FROM ruc_marcas WHERE padron = 'ssco';
 INSERT INTO ruc_marcas (ruc, padron, desde, corte, detalle)
-SELECT ruc, 'ssco', NULLIF(detalle->>'firme', '')::date, DATE '{previo}', detalle
+SELECT ruc, 'ssco', NULLIF(detalle->>'firme', '')::date, DATE '{previo}', detalle - '_motivo' - '_resolucion_anterior'
 FROM (SELECT DISTINCT ON (ruc) ruc, evento, detalle FROM ruc_marcas_hist
       WHERE padron = 'ssco' AND corte < DATE '{corte}' ORDER BY ruc, corte DESC, id DESC) h
 WHERE evento <> 'sale';
@@ -173,7 +213,7 @@ def main():
         if not P.ruc_dv_ok(ruc):
             problemas.append({"fila": i, "problema": "dv_no_cuadra(se_carga)", "valor": ruc})
         marcas.append({"ruc": ruc, "padron": "ssco", "desde": fecha(f[5]), "corte": a.corte.isoformat(),
-                       "detalle": {"razon_social": str(f[1] or "").strip(), "domicilio": str(f[2] or "").strip(),
+                       "detalle": {"razon_social": limpiar(f[1]), "domicilio": limpiar(f[2]),
                                    "resolucion": str(f[3] or "").strip(), "emision": fecha(f[4]), "firme": fecha(f[5]),
                                    "publicacion": fecha(f[8]), "representantes": reps}})
     rep = {"modo": "dry-run", "archivo": a.xlsx, "corte": a.corte.isoformat(), "generado": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -201,10 +241,13 @@ def main():
           f"documentos {dict(tipos.most_common())}; {len(problemas)} observaciones.")
     cmp_ = asyncio.run(comparar(marcas))
     if cmp_:
-        rep["comparacion"] = {k: (len(v) if isinstance(v, list) else v) for k, v in cmp_.items() if k not in ("razon", "motivo_cambio")}
+        rep["comparacion"] = {k: (len(v) if isinstance(v, list) else v) for k, v in cmp_.items() if k not in ("razon", "motivo_cambio", "detalle_correcciones")}
+        rep["comparacion"]["detalle_correcciones"] = cmp_["detalle_correcciones"]
         print(f"\nContra lo cargado (corte {cmp_['corte_previo']}, {cmp_['vigentes_antes']:,} vigentes):")
         print(f"  ENTRAN  {len(cmp_['entran']):,}   SALEN  {len(cmp_['salen']):,}   SIGUEN  {len(cmp_['siguen']):,} "
-              f"(de ellos con datos distintos: {len(cmp_['cambian']):,})")
+              f"(de ellos con cambio real: {len(cmp_['cambian']):,}; solo espacios/caracter de Excel: {len(cmp_['solo_formato']):,})")
+        for r, v in cmp_["detalle_correcciones"].items():
+            print(f"  CORRECCION DE RESOLUCION {r}: {v['antes']}  ->  {v['ahora']}")
         for t, grupo in (("entran", cmp_["entran"]), ("salen", cmp_["salen"]), ("siguen", cmp_["siguen"])):
             pref = Counter(r[:2] for r in grupo)
             print(f"  {t}: por prefijo {dict(sorted(pref.items()))}")
@@ -249,12 +292,13 @@ async def aplicar(esquema: str, marcas: list[dict], corte: date):
         if esquema == "public" and corte_actual and corte < corte_actual:
             raise SystemExit(f"El corte {corte} es anterior al ya cargado ({corte_actual}): no se aplica.")
         nuevas = {m["ruc"]: m for m in marcas}
-        entra = [r for r in nuevas if r not in previas]
-        sale = [r for r in previas if r not in nuevas]
-        cambia = [r for r in nuevas if r in previas and previas[r] != nuevas[r]["detalle"]]
+        dif = diferencias(previas, {r: m["detalle"] for r, m in nuevas.items()})
+        entra, sale, cambia, correcciones = dif["entra"], dif["sale"], dif["cambia"], set(dif["correcciones"])
         async with conn.transaction():
             hist = ([(r, "entra", nuevas[r]["detalle"]) for r in entra] + [(r, "sale", previas[r]) for r in sale]
-                    + [(r, "cambia", nuevas[r]["detalle"]) for r in cambia])
+                    + [(r, "cambia", {**nuevas[r]["detalle"], "_motivo": "correccion_de_resolucion",
+                                      "_resolucion_anterior": previas[r].get("resolucion")}
+                        if r in correcciones else nuevas[r]["detalle"]) for r in cambia])
             await conn.executemany(
                 "INSERT INTO ruc_marcas_hist (ruc, padron, evento, corte, detalle) VALUES ($1, 'ssco', $2, $3, $4::jsonb)",
                 [(r, ev, corte, json.dumps(d, ensure_ascii=False)) for r, ev, d in hist])
@@ -267,7 +311,7 @@ async def aplicar(esquema: str, marcas: list[dict], corte: date):
         vigentes = await conn.fetchval("SELECT count(*) FROM ruc_marcas WHERE padron = 'ssco'")
         en_hist = await conn.fetchval("SELECT count(*) FROM ruc_marcas_hist WHERE padron = 'ssco' AND corte = $1", corte)
         print(f"[{esquema}] SSCO al {corte}: {len(marcas)} marcas vigentes ({vigentes} en la base) · historial: "
-              f"{len(entra)} entran, {len(sale)} salen, {len(cambia)} cambian ({en_hist} filas guardadas; lo anterior se conserva).")
+              f"{len(entra)} entran, {len(sale)} salen, {len(cambia)} cambian (de ellos {len(correcciones)} correccion de resolucion) ({en_hist} filas guardadas; lo anterior se conserva).")
     finally:
         await conn.close()
 
