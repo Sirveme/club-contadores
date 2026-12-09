@@ -467,7 +467,6 @@
         <div class="rs">${escapeHtml(n.razon_social || "—")}</div>
         ${n.giro ? `<div class="giro">${escapeHtml(n.giro)}</div>` : ""}
         <div class="ruc">RUC ${escapeHtml(n.ruc || "")}</div>
-        ${n.direccion ? `<div class="dir"><span class="pin">📍</span>${escapeHtml(n.direccion)}</div>` : ""}
       </div>
       <div class="neg-side">
         ${n.fecha_inscripcion ? `<div class="fecha">${escapeHtml(n.fecha_inscripcion)}</div>` : ""}

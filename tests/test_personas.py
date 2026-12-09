@@ -59,7 +59,8 @@ class Consultas(unittest.TestCase):
     """Lo que se sirve sin sesion pide solo empresas; las personas son RUC 10 con negocio."""
 
     def test_definicion_de_persona_con_negocio(self):
-        self.assertIn("ruc LIKE '10%'", db.PERSONA)
+        self.assertIn("^(10|15|17)", db.PERSONA)
+        self.assertIn("ruc LIKE '10%'", db.PERSONA_DNI)
         self.assertIn("CO[NM]", db.CON_NEGOCIO)
         self.assertIn(db.PERSONA, db.NEGOCIO_REAL_DESGLOSE)
 

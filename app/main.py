@@ -361,7 +361,7 @@ async def api_negocios_csv(distrito: str = "", ubigeo: str = "", mes: str = "", 
     negocios = await db.lista_negocios(ubigeo.strip(), distrito.strip(), mes.strip())
     cols = [("ruc", "RUC"), ("razon_social", "Razon Social"), ("giro", "Giro"),
             ("ciiu", "CIIU"), ("tipo", "Tipo"), ("regimen", "Regimen"),
-            ("fecha_inscripcion", "Fecha"), ("direccion", "Direccion")]
+            ("fecha_inscripcion", "Fecha")]
 
     def esc(v):
         s = "" if v is None else str(v)

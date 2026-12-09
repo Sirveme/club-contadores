@@ -240,7 +240,7 @@ async def lista_negocios(ubigeo: str, distrito: str, mes: str = "",
             out.append({
                 "ruc": n[1], "razon_social": n[2], "tipo": n[3], "giro": n[4],
                 "fecha_inscripcion": n[5].strftime("%d/%m/%Y"),
-                "direccion": n[6], "ciiu": n[7], "regimen": n[8],
+                "ciiu": n[7], "regimen": n[8],
             })
         return out
 
@@ -253,35 +253,20 @@ async def lista_negocios(ubigeo: str, distrito: str, mes: str = "",
         mes_sql = f"AND nn.mes_inscripcion = ${len(args)}"
     args.append(limit)
     limit_ph = f"${len(args)}"
-    # Se traen las PARTES de la direccion + denominaciones; la direccion legible
-    # (con via abreviada y limpia) se arma en Python (_construir_direccion).
+    # Ni direccion ni nombre comercial: esto lo ve cualquiera. La direccion es solo del dueno del
+    # distrito con sesion (nn_negocios_distrito con con_direccion).
     rows = await _pool.fetch(
         f"""
-        SELECT nn.ruc, nn.razon_social, nn.tipo, nn.ciiu,
-               nn.descripcion AS giro, nn.nombre_comercial, nn.regimen,
-               COALESCE(to_char(nn.fecha_inscripcion, 'DD/MM/YYYY'), nn.mes_inscripcion)
-                   AS fecha_inscripcion,
-               v.denominacion AS via_den, nn.nombre_via, nn.numero, nn.interior,
-               nn.numero_departamento, nn.mz, nn.numero_lote,
-               z.denominacion AS zona_den, nn.nombre_zona
+        SELECT nn.ruc, nn.razon_social, nn.tipo, nn.ciiu, nn.descripcion AS giro, nn.regimen,
+               COALESCE(to_char(nn.fecha_inscripcion, 'DD/MM/YYYY'), nn.mes_inscripcion) AS fecha_inscripcion
         FROM nuevos_negocios nn
-        LEFT JOIN cat_via  v ON v.codigo = nn.tipo_via
-        LEFT JOIN cat_zona z ON z.codigo = nn.tipo_zona
         WHERE {where} {mes_sql} AND nn.tipo = 'juridica'
         ORDER BY nn.fecha_inscripcion DESC NULLS LAST, nn.creado_en DESC
         LIMIT {limit_ph}
         """,
         *args,
     )
-    out = []
-    for r in rows:
-        out.append({
-            "ruc": r["ruc"], "razon_social": r["razon_social"], "tipo": r["tipo"],
-            "giro": r["giro"], "ciiu": r["ciiu"], "regimen": r["regimen"],
-            "fecha_inscripcion": r["fecha_inscripcion"],
-            "direccion": _construir_direccion(r),
-        })
-    return out
+    return [dict(r) for r in rows]
 
 
 async def upsert_lead(data: dict) -> dict:
@@ -659,7 +644,7 @@ async def nn_negocios_distrito(ubigeo: str, con_direccion: bool = False) -> list
 
 
 async def nn_personas_distrito(ubigeo: str) -> list[dict]:
-    """Personas con negocio (RUC 10) del distrito. SOLO para el dueno del distrito: quien llama
+    """Personas con negocio del distrito. SOLO para el dueno del distrito: quien llama
     debe haberlo comprobado. Los meses sin ese dato (alguna persona sin tipo) no se listan."""
     ubigeo = (ubigeo or "").strip()
     if not ubigeo or demo_mode():
@@ -673,24 +658,25 @@ async def nn_personas_distrito(ubigeo: str) -> list[dict]:
         WHERE ubigeo = $1 AND {PERSONA} AND {CON_NEGOCIO}
               AND razon_social IS NOT NULL AND razon_social <> ''
               AND mes_inscripcion NOT IN (SELECT mes_inscripcion FROM nuevos_negocios
-                  WHERE ubigeo = $1 AND {PERSONA} AND tipo_contribuyente IS NULL AND mes_inscripcion IS NOT NULL)
+                  WHERE ubigeo = $1 AND {PERSONA_DNI} AND tipo_contribuyente IS NULL AND mes_inscripcion IS NOT NULL)
         ORDER BY mes_inscripcion DESC, fecha_inscripcion DESC NULLS LAST, ruc
         """, ubigeo)
     return await _nn_limpias(rows)
 
 
-# "Negocio real" = juridica, o persona natural (RUC 10) CON negocio/empresa. Quien saca RUC sin
-# empresa (independientes, 4ta categoria) no es un negocio; los RUC 15 y 17 no se cuentan ni se
-# muestran. Mayo/junio no traen tipo_contribuyente -> sus personas no se pueden separar
-# (nat_sin_dato > 0) y el mes se marca como NO comparable.
-PERSONA = "tipo = 'natural' AND ruc LIKE '10%'"
+# "Negocio real" = juridica, o persona natural (RUC 10, 15 o 17) CON negocio/empresa. Quien saca RUC
+# sin empresa (independientes, 4ta categoria) o no trae la marca, no es un negocio. Mayo/junio no
+# traen tipo_contribuyente -> sus personas (RUC 10) no se pueden separar (nat_sin_dato > 0) y el
+# mes se marca como NO comparable.
+PERSONA = "tipo = 'natural' AND ruc ~ '^(10|15|17)'"
+PERSONA_DNI = "tipo = 'natural' AND ruc LIKE '10%'"          # la que decide si el mes trae el dato
 CON_NEGOCIO = "tipo_contribuyente ~* 'CO[NM] (EMP|NEG)'"      # SUNAT escribe tambien "COM EMP."
 NEGOCIO_REAL_DESGLOSE = f"""
     SELECT mes_inscripcion mes,
            count(*) FILTER (WHERE tipo = 'juridica') juridicas,
            count(*) FILTER (WHERE {PERSONA} AND {CON_NEGOCIO}) naturales_con_negocio,
            count(*) FILTER (WHERE {PERSONA} AND NOT {CON_NEGOCIO}) sin_negocio,
-           count(*) FILTER (WHERE {PERSONA} AND tipo_contribuyente IS NULL) nat_sin_dato
+           count(*) FILTER (WHERE {PERSONA_DNI} AND tipo_contribuyente IS NULL) nat_sin_dato
     FROM nuevos_negocios WHERE ($1::text IS NULL OR ubigeo = $1) AND mes_inscripcion IS NOT NULL
     GROUP BY 1 ORDER BY 1 DESC"""
 
