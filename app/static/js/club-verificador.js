@@ -9,7 +9,7 @@
   let datos = null, filtro = "todos", orden = { col: "semaforo", asc: true };
   // Reglas del riesgo SSCO (modulo compartido, se carga aparte; si falla, el resto del Verificador sigue igual).
   let lote = null, feriados = new Set();
-  import("/static/js/riesgo-lote.js?v=1").then(async (m) => { lote = m; feriados = await m.cargarFeriados(); m.montar(); if (datos) pintar(); }).catch(() => {});
+  import("/static/js/riesgo-lote.js?v=2").then(async (m) => { lote = m; feriados = await m.cargarFeriados(); m.montar(); if (datos) pintar(); }).catch(() => {});
 
   const contar = () => {
     const n = new Set($("rucs").value.match(RUC) || []).size;

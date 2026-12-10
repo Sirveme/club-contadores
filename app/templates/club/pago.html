@@ -1,11 +1,11 @@
 {% extends "club/base.html" %}
 {% set hoja = "pago" %}
 {# "Quiero este plan": monto, Yape y Plin, instrucciones y el aviso "Ya pagué". Montos, numeros y
-   titulares salen de la base; los textos, de pagos.TX. Aqui no se verifica ningun pago. #}
+   titulares salen de la base; los textos, de pagos.TX. El pago lo busca el servidor en PagoOK (app/pagook.py); si no lo encuentra, queda para verificar a mano. #}
 {% block titulo %}{{ tx.tipo[tipo] }} {{ plan.nombre }} · Club de Contadores{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=9">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=11">
 {% endblock %}
 {% block contenido %}
 <div class="portal pago" id="hoja">
@@ -56,7 +56,7 @@
       </ol>
     </div>
 
-    <form class="pago-form" id="pagoForm" data-plan="{{ plan.codigo }}" data-enviando="{{ tx.enviando }}" data-falla="{{ tx.e_falla }}" novalidate>
+    <form class="pago-form" id="pagoForm" data-plan="{{ plan.codigo }}" data-enviando="{{ tx.buscando }}" data-falla="{{ tx.e_falla }}" novalidate>
       <h2>{{ tx.ya_pague }}</h2>
       {% if bills|length > 1 %}
       <fieldset class="pago-campo">
@@ -71,16 +71,6 @@
         <input id="pagoTitular" name="titular" type="text" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="{{ tx.titular_ejemplo }}" required>
         <small>{{ tx.titular_ayuda.format(medios=tu_medios) }}</small>
       </div>
-      <fieldset class="pago-campo">
-        <legend>{{ tx.cuando }}</legend>
-        <div class="pago-cuando">
-          <div class="pago-opciones">
-            <label><input type="radio" name="dia" value="hoy" checked><span>{{ tx.hoy }}</span></label>
-            <label><input type="radio" name="dia" value="ayer"><span>{{ tx.ayer }}</span></label>
-          </div>
-          <label class="pago-hora"><span>{{ tx.hora }}</span><input name="hora" type="time" value="{{ hora_ahora }}" required></label>
-        </div>
-      </fieldset>
       <p class="pago-msg" id="pagoMsg" role="alert"></p>
       <button type="submit" class="pago-enviar">{{ tx.enviar.format(monto=monto) }}</button>
       <p class="pago-despues">{{ tx.despues }}</p>
@@ -93,5 +83,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/club-pago.js?v=1"></script>
+<script src="/static/js/club-pago.js?v=2"></script>
 {% endblock %}

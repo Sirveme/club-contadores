@@ -154,12 +154,8 @@ async def api_verificar(payload: dict, request: Request):
                             status_code=401)
     # Verificar una LISTA es la herramienta del plan (el "Verificador masivo"); un RUC suelto no pide plan.
     if len(rucs) > 1 and not await _puede_lista(request):
-        from . import suscripciones
-        plan = await suscripciones.plan_minimo("verificador") or {}
-        return JSONResponse({"ok": False, "accion": "plan", "url": club.url_portal(request, plan.get("codigo", "")),
-                             "boton": plan.get("boton", ""),
-                             "error": f"Verificar una lista de RUC es parte del plan {plan.get('nombre', '')}. "
-                                      "Un RUC suelto lo puedes verificar sin plan."}, status_code=402)
+        return await _pide_plan(request, "verificador", "Verificar una lista de RUC es parte del plan {plan}. "
+                                "Un RUC suelto lo puedes verificar sin plan.")
     recortados = rucs[MAX_TANDA:]
     rucs = rucs[:MAX_TANDA]
     ip = club._client_ip(request)
@@ -196,20 +192,64 @@ async def api_ssco_nombre(payload: dict, request: Request):
         {"ruc": r["ruc"], "desde": _fecha(r["desde"]), **json.loads(r["detalle"])} for r in rows[:20]]})
 
 
-@router.get("/api/ssco/lista")
-async def api_ssco_lista():
-    """La relacion SSCO COMPACTA para que el navegador cruce comprobantes sin enviar nada (Verificador por lote y
-    Conversor SIRE). Solo lo que SUNAT publica de la empresa: SIN representantes legales ni documentos de personas."""
-    if not ABIERTO:
-        return _cerrado()
-    rows = await db._pool.fetch(f"SELECT ruc, detalle FROM {ESQUEMA}.ruc_marcas WHERE padron = 'ssco'")
-    corte = await db._pool.fetchval(f"SELECT corte FROM {ESQUEMA}.padrones WHERE codigo = 'ssco'")
+async def _puede_ssco_lote(request: Request) -> bool:
+    """La relacion SSCO completa viaja al navegador solo para quien tiene el plan: SSCO por lote
+    (cruce de riesgo) o Conversor SIRE (su cruce usa la misma relacion)."""
+    from . import identidad, suscripciones
+    persona = await identidad.persona_actual(request)
+    return await suscripciones.puede(persona, "ssco_lote") or await suscripciones.puede(persona, "sire")
+
+
+async def _pide_plan(request: Request, herramienta: str, texto: str):
+    from . import suscripciones
+    plan = await suscripciones.plan_minimo(herramienta) or {}
+    return JSONResponse({"ok": False, "accion": "plan", "url": club.url_portal(request, plan.get("codigo", "")),
+                         "boton": plan.get("boton", ""), "error": texto.format(plan=plan.get("nombre", ""))},
+                        status_code=402, headers={"Cache-Control": "no-store"})
+
+
+def _compacto(rows) -> dict:
     ssco = {}
     for r in rows:
         d = json.loads(r["detalle"]) if r["detalle"] else {}
         ssco[r["ruc"]] = {k: d.get(k) or "" for k in ("razon_social", "resolucion", "emision", "firme", "publicacion")}
-    return JSONResponse({"ok": True, "corte": corte.isoformat() if corte else None, "ssco": ssco},
-                        headers={"Cache-Control": "public, max-age=1800"})
+    return ssco
+
+
+@router.get("/api/ssco/lista")
+async def api_ssco_lista(request: Request):
+    """La relacion SSCO COMPACTA para que el navegador cruce comprobantes sin enviar nada (SSCO por lote y
+    Conversor SIRE). Solo lo que SUNAT publica de la empresa: SIN representantes legales ni documentos de
+    personas. Es del plan: sin plan vigente (o sin sesion) responde 402. Un RUC suelto va por /api/ssco/ruc."""
+    if not ABIERTO:
+        return _cerrado()
+    if not await _puede_ssco_lote(request):
+        return await _pide_plan(request, "ssco_lote", "Consultar la relación SSCO por lote es parte del plan {plan}. "
+                                "Un RUC suelto lo puedes consultar sin plan.")
+    rows = await db._pool.fetch(f"SELECT ruc, detalle FROM {ESQUEMA}.ruc_marcas WHERE padron = 'ssco'")
+    corte = await db._pool.fetchval(f"SELECT corte FROM {ESQUEMA}.padrones WHERE codigo = 'ssco'")
+    # Va por sesion: nunca en cache compartido.
+    return JSONResponse({"ok": True, "corte": corte.isoformat() if corte else None, "ssco": _compacto(rows)},
+                        headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/api/ssco/ruc/{ruc}")
+async def api_ssco_ruc(ruc: str, request: Request):
+    """Lo mismo para UN solo RUC (libre, sin plan): sirve a la calculadora de riesgo con un RUC suelto.
+    Cuenta para el tope diario por IP, igual que verificar un RUC."""
+    if not ABIERTO:
+        return _cerrado()
+    if not re.fullmatch(r"\d{11}", ruc):
+        return JSONResponse({"ok": False, "error": "Un RUC tiene 11 dígitos."}, status_code=422)
+    ip = club._client_ip(request)
+    if await _uso_hoy(ip) + 1 > MAX_DIA_IP:
+        return JSONResponse({"ok": False, "error": f"Llegaste al tope de hoy ({MAX_DIA_IP} RUC)."}, status_code=429)
+    rows = await db._pool.fetch(f"SELECT ruc, detalle FROM {ESQUEMA}.ruc_marcas WHERE padron = 'ssco' AND ruc = $1", ruc)
+    corte = await db._pool.fetchval(f"SELECT corte FROM {ESQUEMA}.padrones WHERE codigo = 'ssco'")
+    s = await club.socio_actual(request)
+    await _registrar(ip, (s or {}).get("persona_id"), 1, "uno")
+    return JSONResponse({"ok": True, "corte": corte.isoformat() if corte else None, "ssco": _compacto(rows)},
+                        headers={"Cache-Control": "private, no-store"})
 
 
 @router.get("/verificador", response_class=HTMLResponse)

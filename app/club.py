@@ -546,6 +546,29 @@ async def _nn_resumen(ubigeo: str | None) -> dict | None:
             "mes_dato": f"{MESES[int(u['mes'][5:7])]} {u['mes'][:4]}"}
 
 
+EJEMPLO_VISTA = [   # empresas FICTICIAS: nunca se muestran negocios reales a quien no entro a su distrito
+    {"razon_social": "Comercial Andina del Sur S.A.C.", "fecha": "04/11/2026", "descripcion": "Venta al por menor de abarrotes"},
+    {"razon_social": "Inversiones Río Claro E.I.R.L.", "fecha": "06/11/2026", "descripcion": "Servicios de construcción"},
+    {"razon_social": "Servicios Generales Alba S.A.C.", "fecha": "09/11/2026", "descripcion": "Actividades de limpieza"},
+]
+
+
+async def _vista_hero(s: dict | None, nn_url: str, destino: str, tx: dict) -> dict:
+    """La vista real del producto de la portada: tarjetas de empresas nuevas del distrito y el boton del Excel.
+    Con sesion y distrito, son empresas JURIDICAS reales de ese distrito; sin ellas, un ejemplo con empresas ficticias."""
+    if s and s.get("ubigeo"):
+        filas = (await db.nn_negocios_distrito(s["ubigeo"]))[:3]
+        if filas:
+            distrito = titulo(s.get("distrito") or "tu distrito")
+            mes = MESES[int(filas[0]["mes"][5:7])]
+            return {"real": True, "titulo": tx["vista_titulo"].format(distrito=distrito),
+                    "nota": tx["vista_nota"].format(mes=mes), "boton": tx["vista_excel"].format(distrito=distrito), "url": nn_url,
+                    "filas": [{"razon_social": titulo(f["razon_social"]), "fecha": f["fecha"],
+                               "descripcion": f["descripcion"] or ""} for f in filas]}
+    return {"real": False, "titulo": tx["vista_ejemplo_titulo"], "nota": tx["vista_nota_ejemplo"],
+            "boton": tx["vista_excel_ejemplo"], "url": destino, "filas": EJEMPLO_VISTA}
+
+
 def _url_registro(sig: str) -> str:
     """A donde va quien aun no tiene cuenta: al registro con DNI si ya esta abierto para todos;
     si no, al registro de Nuevos Negocios (WhatsApp, correo y un distrito), que es el que funciona."""
@@ -585,6 +608,8 @@ async def club_tablero(request: Request, t: str = ""):
     portal = planes_mod.armar_portal(await planes_mod.cargar(), ICONOS, nn_url=nn_url, con_sesion=bool(s),
                                      entrar=entrar, registro=_url_registro(home),
                                      mi_plan=mi_plan)
+    gratis = next((x for x in portal["planes"] if not x["de_pago"]), None)
+    vista = await _vista_hero(s, nn_url, (gratis or {}).get("destino") or entrar, portal["textos"])
     cifra = portal["textos"]["cifra"].format(
         n=f"{nn['total']:,}", lugar=s["distrito"] if s and s.get("distrito") else "el Perú", mes=nn["mes_dato"]) if nn else ""
     ubic = ""
@@ -594,7 +619,7 @@ async def club_tablero(request: Request, t: str = ""):
     return templates.TemplateResponse(request, "club/tablero.html", {
         "s": s, "p": p, "inicio": home, "entrar": entrar,
         "nombre": (s.get("nombre_saludo") or nombre_saludo(s["ruc"] or "", s["razon_social"], s["nombre_comercial"])) if s else None,
-        "ubic": ubic, "portal": portal, "cifra": cifra, "nn_url": nn_url, "mi_plan": mi_plan,
+        "ubic": ubic, "portal": portal, "cifra": cifra, "nn_url": nn_url, "mi_plan": mi_plan, "vista": vista,
         "pago": await _pago_en_revision(s, portal),
         "foto": FOTO_PORTAL.exists(), "contadores_distrito": contadores_distrito,
         "por_activar": await _por_activar(s, request)})
@@ -629,7 +654,7 @@ async def muro_de_plan(request: Request, herramienta: str, s: dict | None, statu
 
 
 @router.get("/mi-plan", response_class=HTMLResponse)
-async def club_mi_plan(request: Request):
+async def club_mi_plan(request: Request, activado: str = ""):
     """Mi plan: cual tengo, hasta cuando, a que precio renuevo y que incluye."""
     from . import suscripciones
     s = await socio_actual(request)
@@ -659,6 +684,7 @@ async def club_mi_plan(request: Request):
     return templates.TemplateResponse(request, "club/mi_plan.html", {
         "s": s, "inicio": inicio(request), "mi_plan": mi_plan, "plan": plan, "siguiente": siguiente,
         "renovar_url": renovar_url, "pago": await _pago_en_revision(s, portal),
+        "celebra": activado == "1" and mi_plan["estado"] == "vigente",
         "historial": historial, "buzon": buzon, "tx": portal["textos"]}, headers={"Cache-Control": "no-store"})
 
 

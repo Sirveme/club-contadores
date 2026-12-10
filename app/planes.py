@@ -59,7 +59,9 @@ HERRAMIENTAS = {
     "ficha_ruc":    {"icono": "search", "lista": lambda c: enlace_ok(c.get("ficha_ruc_url")), "url": "config:ficha_ruc_url"},
     "nn_distritos": {"icono": "pin",    "lista": lambda c: DISTRITOS_ABIERTO and c.get("_distritos") != "0",
                      "url": "/mis-distritos", "cuenta": True},
+    "ruc_suelto":   {"icono": "search", "lista": lambda c: _verificador_abierto(), "url": "/verificador"},
     "verificador":  {"icono": "shield", "lista": lambda c: _verificador_abierto(), "url": "/verificador"},
+    "ssco_lote":    {"icono": "layers", "lista": lambda c: _verificador_abierto(), "url": "/verificador"},
     "sire":         {"icono": "grid",   "lista": lambda c: _sire_abierto(), "url": "/sire"},
     "buzon":        {"icono": "inbox",  "lista": lambda c: BUZON_ABIERTO, "url": ""},
 }
@@ -71,6 +73,15 @@ TEXTOS = {
     "hola": "Hola, {nombre}",
     "cifra": "{n} negocios nuevos en {lugar} · {mes}",
     "foto_alt": "Duilio Restuccia, del Club de Contadores",
+    "foto_pie": "Duilio Restuccia · ex SUNAT",
+    # Vista del producto en la portada (tableta y escritorio)
+    "vista_titulo": "Nuevos negocios de {distrito}",
+    "vista_ejemplo": "Ejemplo",
+    "vista_ejemplo_titulo": "Así se ve tu distrito",
+    "vista_excel": "Descargar el Excel de {distrito}",
+    "vista_excel_ejemplo": "Quiero el Excel de mi distrito",
+    "vista_nota": "Empresas inscritas en {mes}, con su actividad y su fecha de inscripción.",
+    "vista_nota_ejemplo": "Empresas ficticias, solo para mostrarte cómo se ve.",
     "incluye": "Incluye todo lo del plan {plan}",
     "ver_video": "Ver video",
     "ver_distrito": "Ver mi distrito",
@@ -95,6 +106,8 @@ TEXTOS = {
     "buzon_pendiente": "Tu plan incluye el buzón de {n} clientes. Lo activamos contigo por WhatsApp.",
     "pago_en_revision": "Estamos verificando tu pago del plan {plan}.",
     "pago_ver": "Ver mi aviso",
+    "activado": "¡Listo! Tu plan {plan} está activo hasta el {fecha}.",
+    "activado_det": "Encontramos tu pago y lo activamos al instante. Gracias por sumarte al Club.",
     # Pagina del plan que hace falta para una herramienta
     "muro_es_del_plan": "es parte del plan {plan}",
     "muro_incluye": "El plan también incluye",
@@ -169,6 +182,9 @@ async def cargar() -> dict:
                 config = {r["clave"]: r["valor"] for r in await con.fetch("SELECT clave, valor FROM club_config")}
                 config["_distritos"] = "1" if await con.fetchval("SELECT to_regclass('club_distrito') IS NOT NULL") else "0"
                 config["_pagos"] = "1" if await con.fetchval("SELECT to_regclass('club_pago_solicitud') IS NOT NULL") else "0"
+                config["_pagook"] = "1" if await con.fetchval(
+                    "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'club_pago_solicitud' "
+                    "AND column_name = 'pagook_pago_id')") else "0"          # alter_v22 corrido: el cobro automatico puede reservar
             if planes:
                 datos = {"planes": planes, "limites": limites, "herramientas": herr, "config": config, "respaldo": False}
             else:
@@ -295,6 +311,8 @@ def armar_portal(datos: dict, iconos: dict, *, nn_url: str, con_sesion: bool, en
         else:
             destino = nn_url if con_sesion else registro
         boton, mio = fmt(p["boton"]), False
+        if not de_pago and con_sesion:           # quien ya entro: el boton lleva a su distrito
+            boton = TEXTOS["ver_distrito"]
         # Quien ya tiene plan: en el suyo (y en los que ya incluye) el boton lleva a "Mi plan".
         if de_pago and orden_mio is not None and p["orden"] <= orden_mio:
             mio = p["orden"] == orden_mio

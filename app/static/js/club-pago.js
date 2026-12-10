@@ -1,5 +1,5 @@
-/* Pantalla de pago: copiar el numero y enviar el aviso "Ya pagué". El servidor valida todo otra vez;
-   aqui no se verifica ningun pago. */
+/* Pantalla de pago: copiar el numero y enviar "Ya pagué". El servidor busca el pago en PagoOK y, si lo encuentra,
+   activa el plan; si no, deja el aviso para verificarlo a mano. Aqui no se decide nada: solo se envia y se muestra. */
 (function () {
   document.querySelectorAll(".pago-copiar").forEach(b => b.addEventListener("click", async () => {
     const texto = b.textContent;
@@ -22,11 +22,11 @@
     msg.textContent = "";
     try {
       const r = await fetch("/api/club/pago", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: f.dataset.plan, medio: d.get("medio") || "", titular: d.get("titular") || "",
-                               dia: d.get("dia") || "", hora: d.get("hora") || "" }) });
+        body: JSON.stringify({ plan: f.dataset.plan, medio: d.get("medio") || "", titular: d.get("titular") || "" }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.error || f.dataset.falla);
-      location.assign(location.pathname);          // la misma pagina ya muestra el aviso recibido
+      // Activado: a "Mi plan" con la celebracion. Si no, la misma pagina ya muestra el aviso recibido.
+      location.assign(j.activado ? "/mi-plan?activado=1" : location.pathname);
     } catch (err) {
       msg.textContent = err.message || f.dataset.falla;
       btn.disabled = false;

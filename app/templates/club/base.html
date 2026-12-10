@@ -10,7 +10,7 @@
 {% block fuentes %}<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">{% endblock %}
-<link rel="stylesheet" href="/static/css/club.css?v=18">
+<link rel="stylesheet" href="/static/css/club.css?v=19">
 {% block head %}{% endblock %}
 </head>
 <body>
@@ -49,7 +49,7 @@
         {% if verificador_abierto() %}<a href="/verificador" {% if hoja == "verificador" %}aria-current="page"{% endif %}>Verificador</a>{% endif %}
         {% if calculadoras_en_portal or hoja == "igv" %}<a href="/igv" {% if hoja == "igv" %}aria-current="page"{% endif %}>Calculadora de IGV</a>{% endif %}
         <a href="/directorio" {% if hoja == "directorio" %}aria-current="page"{% endif %}>Directorio</a>
-        {% if not s %}<a href="{{ url_entrar() }}" {% if hoja == "puerta" %}aria-current="page"{% endif %}>{{ "Ingresar" if identidad_abierta() else "Entrar" }}</a>{% endif %}
+        {% if not s %}<a href="{{ url_entrar() }}" {% if hoja == "puerta" %}aria-current="page"{% endif %}>Ya tengo cuenta</a>{% endif %}
       {% endif %}
       {% endblock %}
     </nav>

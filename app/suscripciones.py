@@ -232,7 +232,8 @@ async def proponer(persona_id, plan: str, meses: int, dia_pago: date | None = No
 
 
 async def activar(persona_id, plan: str, meses: int, *, precio_cobrado: Decimal, canal: str, pagado_en: datetime | None,
-                  pagador: str, nota: str, pagook_pago_id: str, comprobante: str, admin_id) -> dict | None:
+                  pagador: str, nota: str, pagook_pago_id: str, comprobante: str, admin_id,
+                  origen: str = "manual") -> dict | None:
     """Registra un periodo pagado (alta, renovacion o cambio de plan). -> la propuesta aplicada, o None."""
     dia_pago = pagado_en.astimezone(planes.LIMA).date() if pagado_en else None
     prop = await proponer(persona_id, plan, meses, dia_pago)
@@ -241,10 +242,10 @@ async def activar(persona_id, plan: str, meses: int, *, precio_cobrado: Decimal,
     prop["id"] = await db._pool.fetchval(
         """INSERT INTO club_suscripcion (persona_id, plan_codigo, inicio, vence, meses, precio_cobrado, precio_congelado,
                origen, canal, pagado_en, pagador, nota, pagook_pago_id, comprobante, activado_por)
-           VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, 'manual', $8, $9, $10, $11, $12, $13, $14::uuid) RETURNING id""",
+           VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $15, $8, $9, $10, $11, $12, $13, $14::uuid) RETURNING id""",
         str(persona_id), plan, prop["inicio"], prop["vence"], meses, precio_cobrado, prop["precio_congelado"],
         canal or None, pagado_en, pagador or None, nota or None, pagook_pago_id or None, comprobante or None,
-        str(admin_id) if admin_id else None)
+        str(admin_id) if admin_id else None, origen if origen in ("manual", "automatico") else "manual")
     return prop
 
 

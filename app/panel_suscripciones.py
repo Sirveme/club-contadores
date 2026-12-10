@@ -15,6 +15,7 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
 
+import asyncpg
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
@@ -72,6 +73,9 @@ async def _persona(dni: str) -> dict | None:
     # Su aviso "Ya pagué" por verificar: rellena el formulario de activar.
     p["pago"] = None
     sol = await pagos.pendiente_de(p["id"])
+    if sol and ctx["cfg"].get("_pagook") == "1":                 # si el cobro automatico ya reclamo el pago en PagoOK
+        sol["pagook_pago_id"] = await db._pool.fetchval(
+            "SELECT pagook_pago_id FROM club_pago_solicitud WHERE id = $1", sol["id"])
     if sol:
         m = sol["pagado_aprox"].astimezone(planes.LIMA)
         p["pago"] = {**sol, "plan_nombre": nombres.get(sol["plan_codigo"], sol["plan_codigo"]),
@@ -166,9 +170,12 @@ async def activar(request: Request):
     if errores:
         return _volver(dni, error=" ".join(errores))
     admin = await identidad.persona_actual(request)
-    prop = await S.activar(p["id"], plan, meses, precio_cobrado=cobrado, canal=canal, pagado_en=pagado,
-                           pagador=f.get("pagador", ""), nota=f.get("nota", ""), pagook_pago_id=f.get("pagook_pago_id", ""),
-                           comprobante=f.get("comprobante", ""), admin_id=admin["id"] if admin else None)
+    try:
+        prop = await S.activar(p["id"], plan, meses, precio_cobrado=cobrado, canal=canal, pagado_en=pagado,
+                               pagador=f.get("pagador", ""), nota=f.get("nota", ""), pagook_pago_id=f.get("pagook_pago_id", ""),
+                               comprobante=f.get("comprobante", ""), admin_id=admin["id"] if admin else None)
+    except asyncpg.UniqueViolationError:                       # un pago de PagoOK activa UNA sola suscripcion
+        return _volver(dni, error="Ese pago de PagoOK ya activó otro plan. Revisa el código de pago.")
     if not prop:
         return _volver(dni, error="No se pudo activar: revisa el plan y los meses.")
     # Si se activo a partir de su aviso "Ya pagué", el aviso queda cerrado y enlazado al periodo.

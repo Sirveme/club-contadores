@@ -16,7 +16,7 @@
           <div><dt>Distrito</dt><dd>{{ c.distrito or "—" }}</dd></div>
           <div><dt>Especialidad</dt><dd>{{ [c.especialidad1, c.especialidad2]|select|join(" · ") or "—" }}</dd></div>
         </dl>
-        <p class="nota" style="margin:0">Esta mini-página está en construcción: pronto tendrá servicios, contacto y horario del estudio.</p>
+        <p class="nota" style="margin:0">Así aparece tu estudio en el Directorio de contadores de tu distrito: con tu distrito y tu especialidad.</p>
         {% if c.ubigeo %}<div class="acciones"><a class="btn sec" href="/directorio/{{ c.ubigeo }}">← Contadores de {{ c.distrito }}</a></div>{% endif %}
       </div>
     </section>

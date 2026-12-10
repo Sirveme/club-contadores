@@ -6,7 +6,7 @@
 {% block titulo %}Club de Contadores · Nuevos Negocios{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=9">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=11">
 {% endblock %}
 
 {% block barra %}
@@ -80,7 +80,17 @@
       <h1>{% for w in pl.titular.split() %}<span>{{ w }}</span>{% endfor %}</h1>
       <p class="linea">{{ pl.linea }}</p>
       {% if pl.destino %}<p class="cta-cab">{{ boton_plan(pl) }}</p>{% endif %}
-      {% if foto %}<div class="foto"><img src="/static/img/duilio.png" alt="{{ tx.foto_alt }}" loading="eager"></div>{% endif %}
+      {% if vista %}
+      <aside class="vista{% if not vista.real %} ejemplo{% endif %}" aria-label="{{ vista.titulo }}">
+        <header><b>{{ vista.titulo }}</b>{% if not vista.real %}<span class="chip-ej">{{ tx.vista_ejemplo }}</span>{% endif %}</header>
+        <ul>{% for f in vista.filas %}
+          <li><b>{{ f.razon_social }}</b><span>{{ f.descripcion }}</span><time>{{ f.fecha }}</time></li>{% endfor %}
+        </ul>
+        <p class="vista-nota">{{ vista.nota }}</p>
+        <a class="vista-excel" href="{{ vista.url }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>{{ vista.boton }}</a>
+      </aside>
+      {% endif %}
+      {% if foto %}<figure class="foto"><img src="/static/img/duilio.png" alt="{{ tx.foto_alt }}" loading="eager"><figcaption>{{ tx.foto_pie }}</figcaption></figure>{% endif %}
       {% if cifra %}<p class="cifra">{{ cifra }}</p>{% endif %}
     </div>
     {% else %}

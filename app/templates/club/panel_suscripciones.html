@@ -22,14 +22,14 @@
   {% if pagos_listo %}
   <section class="panel" aria-label="Pagos por verificar" style="margin-bottom:12px">
     <header class="panel-cab"><b{% if pagos %} style="color:var(--warn)"{% endif %}>Pagos por verificar{% if pagos %} ({{ pagos|length }}){% endif %}</b>
-      <span>Avisos «Ya pagué» de los socios. Busca cada pago en tu Yape o tu Plin por el titular y la hora; si está, abre al socio y activa su plan.</span></header>
+      <span>Los avisos «Ya pagué» cuyo pago PagoOK no pudo ubicar solo (o ubicó varias veces). Búscalo en tu Yape o tu Plin por el titular y la hora; si está, abre al socio y activa su plan.</span></header>
     {% if pagos %}
     <div class="tabla-wrap"><table class="tabla">
       <thead><tr><th>Avisó</th><th>Socio</th><th>DNI</th><th>Plan</th><th>Monto</th><th>Medio</th><th>Titular de la billetera</th><th>Pagó</th><th></th><th></th><th>No aparece</th></tr></thead>
       <tbody>
       {% for x in pagos %}
         <tr><td>{{ x.aviso }}</td><td>{{ x.nombre }}</td><td class="mono">{{ x.dni }}</td><td><b>{{ x.plan_nombre }}</b></td>
-          <td class="mono">S/ {{ x.monto_txt }}</td><td>{{ x.medio }}</td><td><b>{{ x.pagador }}</b></td><td>{{ x.cuando }}</td>
+          <td class="mono">S/ {{ x.monto_txt }}</td><td>{{ x.medio }}</td><td><b>{{ x.pagador }}</b>{% if x.pagook_pago_id %}<br><small style="color:var(--warn)">Pago ya reclamado en PagoOK ({{ x.pagook_pago_id }}): falta activar el plan.</small>{% endif %}</td><td>{{ x.cuando }}</td>
           <td>{% if x.wa %}<a href="{{ x.wa }}" target="_blank" rel="noopener">Pedir captura ↗</a>{% else %}sin WhatsApp{% endif %}</td>
           <td><a href="/panel/suscripciones?dni={{ x.dni }}#fActivar">Abrir y activar →</a></td>
           <td><form method="post" action="/panel/suscripciones/pago-rechazar" class="ver-acciones" style="gap:4px"
@@ -139,7 +139,7 @@
         <div class="campo" style="flex:1 1 14em"><label for="pagador">Titular de la billetera</label>
           <input id="pagador" name="pagador" maxlength="80" autocomplete="off"{% if p.pago %} value="{{ p.pago.pagador }}"{% endif %}></div>
         <div class="campo"><label for="ref">Referencia del pago</label>
-          <input id="ref" name="pagook_pago_id" maxlength="60" autocomplete="off"></div>
+          <input id="ref" name="pagook_pago_id" maxlength="60" autocomplete="off"{% if p.pago and p.pago.pagook_pago_id %} value="{{ p.pago.pagook_pago_id }}"{% endif %}></div>
         <div class="campo"><label for="comp">Comprobante</label>
           <input id="comp" name="comprobante" maxlength="40" placeholder="B001-123" autocomplete="off"></div>
       </div>

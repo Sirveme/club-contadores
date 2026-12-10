@@ -12,7 +12,19 @@ export const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-$
 
 let feriadosP = null, listaP = null;
 export const cargarFeriados = () => (feriadosP ||= fetch("/static/riesgo/feriados-pe.json?v=1").then((r) => r.json()).then(R.feriadosDe).catch(() => new Set()));
-export const cargarLista = () => (listaP ||= fetch("/api/ssco/lista").then((r) => r.json()).then((d) => { if (!d.ok) throw new Error(d.error || "sin lista"); return d; }));
+// Un RUC suelto va por su endpoint libre; la relacion completa (varios RUC) es del plan y responde 402 sin el.
+const respuestaLista = (r) => r.json().then((d) => {
+  if (!d.ok) { const e = new Error(d.error || "sin lista"); if (d.accion === "plan") { e.plan = { url: d.url, boton: d.boton }; } throw e; }
+  return d;
+});
+export const cargarLista = (rucs = []) => {
+  const unicos = [...new Set(rucs.filter(Boolean))];
+  if (unicos.length <= 1) return fetch(`/api/ssco/ruc/${encodeURIComponent(unicos[0] || "00000000000")}`).then(respuestaLista);
+  return (listaP ||= fetch("/api/ssco/lista").then(respuestaLista).catch((e) => { listaP = null; throw e; }));
+};
+export const mensajeError = (e, fallback) => e && e.plan
+  ? `${esc(e.message)}${e.plan.url ? ` <a href="${esc(e.plan.url)}"><b>${esc(e.plan.boton || "Ver el plan")}</b></a>` : ""}`
+  : esc((e && e.message) || fallback);
 
 const chip = (zona, texto) => { const s = SEM[R.ZONAS[zona].semaforo]; return `<span class="chip-sem ${s}"><s class="sem ${s}"></s>${esc(texto || R.ZONAS[zona].nombre)}</span>`; };
 
@@ -108,7 +120,7 @@ async function excelResultado(res) {
 }
 
 async function evaluar(filas) {
-  const [lista, fer] = await Promise.all([cargarLista(), cargarFeriados()]);
+  const [lista, fer] = await Promise.all([cargarLista(filas.map((f) => f.ruc)), cargarFeriados()]);
   const hoy = hoyISO();
   return { ...R.evaluarLote(filas, lista, hoy, fer), lista, hoy };
 }
@@ -146,7 +158,7 @@ async function correr(filas) {
   if (!filas.length) { caja.innerHTML = `<div class="msg err">No encontramos filas. Usa columnas RUC, fecha de emisión (DD/MM/AAAA) e IGV.</div>`; return; }
   caja.innerHTML = `<div class="msg">Revisando ${filas.length} fila${filas.length === 1 ? "" : "s"} en tu equipo…</div>`;
   try { pintar(await evaluar(filas)); }
-  catch (e) { caja.innerHTML = `<div class="msg err">${esc(e.message || "No pudimos cargar la relación SSCO.")}</div>`; }
+  catch (e) { caja.innerHTML = `<div class="msg err">${mensajeError(e, "No pudimos cargar la relación SSCO.")}</div>`; }
 }
 
 export function montar() {
@@ -159,7 +171,7 @@ export function montar() {
   $("rgArchivo").addEventListener("change", async (e) => {
     const a = e.target.files[0]; if (!a) return;
     try { await correr(filasDeMatriz(await matrizDeExcel(await a.arrayBuffer()))); }
-    catch (x) { $("rRiesgo").innerHTML = `<div class="msg err">${esc(x.message)}</div>`; }
+    catch (x) { $("rRiesgo").innerHTML = `<div class="msg err">${mensajeError(x, "No pudimos evaluar la lista.")}</div>`; }
     e.target.value = "";
   });
   $("rgPegar").addEventListener("click", () => correr(filasDeMatriz(matrizDeTexto($("rgTexto").value))));

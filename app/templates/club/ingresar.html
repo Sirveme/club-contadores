@@ -77,7 +77,7 @@
         if (d.siguiente === "activar") { activar("Tu cuenta viene del registro anterior (RUC y correo): crea tu clave una sola vez y listo."); return; }
         $("aIng").hidden = true;
         if (d.registro_abierto) aviso(`Aún no tienes cuenta con este DNI. <a href="${esc(CREAR)}"><b>Crear mi cuenta →</b></a>`);
-        else aviso(`Aún no hay una cuenta con este DNI. Las cuentas nuevas abren muy pronto. ` +
+        else aviso(`Aún no hay una cuenta con este DNI. ` +
                    `¿Ya eras socio con tu RUC y correo? <a href="${esc(ACTIVAR)}"><b>Activa tu cuenta →</b></a> ` +
                    `¿Dudas? WhatsApp <b class="mono">${esc(WA)}</b>.`);
         return;
