@@ -45,7 +45,7 @@ def tarjeta_tablero() -> dict | None:
     """Enciende la tarjeta "SIRE" del tablero (nivel gratis) cuando el conversor esta abierto."""
     if not ABIERTO:
         return None
-    return {"sire": {"estado": "activa", "nivel": "gratis", "url": "/sire", "nombre": "Conversor SIRE",
+    return {"sire": {"estado": "activa", "nivel": "premium", "url": "/sire", "nombre": "Conversor SIRE",
                      "sub": "La propuesta de compras, en un Excel legible", "cta": "Convertir ahora",
                      "ben": "Sube el ZIP o el TXT de la propuesta y te devolvemos un Excel con columnas con nombre, errores marcados y totales.",
                      "frases": ["Se procesa en tu equipo", "Corrige punto y coma", "Totales por tipo", "Cuadra con el resumen"]}}

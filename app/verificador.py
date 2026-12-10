@@ -281,8 +281,8 @@ def tarjeta_tablero() -> dict | None:
         return None
     return {"ssco": {"estado": "activa", "url": "/verificador", "nombre": "Verificador de RUC",
                      "sub": "SSCO, no habidos y bajas, de un tiro", "cta": "Verificar ahora", "efecto": "escribe",
-                     "ben": "Pega tus RUC y mira al instante quién es SSCO, no habido o está de baja.",
-                     "frases": ["SSCO con su resolución", f"Hasta {MAX_TANDA} RUC por vez", "Sin crear cuenta",
+                     "ben": "Escribe un RUC y mira al instante si es SSCO, no habido o está de baja. Las listas de RUC son del plan de S/ 5.",
+                     "frases": ["SSCO con su resolución", f"Hasta {MAX_TANDA} RUC por vez con plan", "Un RUC suelto, sin cuenta",
                                 "Filtra y ordena al vuelo"]}}
 
 
