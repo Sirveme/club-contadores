@@ -445,6 +445,7 @@ async def api_registro(payload: dict, request: Request):
     if not nombre:
         return JSONResponse({"ok": False, "error": "Escribe tu nombre completo."}, status_code=422)
     ip, ua = club._client_ip(request), (request.headers.get("user-agent") or "")[:400]
+    origen = club.ref_de(request, payload.get("origen"))
     async with db._pool.acquire() as conn, conn.transaction():
         persona = dict(await conn.fetchrow(
             """
@@ -452,9 +453,11 @@ async def api_registro(payload: dict, request: Request):
                                   reniec_consultado_en, correo, whatsapp, clave_hash, estado, consentimiento_en,
                                   consentimiento_ver, activada_en, ultimo_login_at)
             VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $6 THEN now() END, $7, $8, $9, 'activa', now(), $10, now(), now())
-            RETURNING *
+            RETURNING id, dni, sesion_version
             """, dni, nombre, r["nombres"], r["apellido_paterno"], r["apellido_materno"], verificado,
             correo, whatsapp, _ph.hash(clave), CONSENT_VER))
+        if origen and await _hay_origen(conn):
+            await conn.execute("UPDATE personas SET origen = $2 WHERE id = $1", persona["id"], origen)
         if ruc:
             res = await vincular_ruc(conn, persona, ruc, perfil, bool(payload.get("directorio_optin")),
                                      correo, whatsapp, ip, ua)
@@ -462,6 +465,18 @@ async def api_registro(payload: dict, request: Request):
                 raise _Rechazo(res)
     resp = JSONResponse({"ok": True, "link": club._destino(request, perfil, str(payload.get("siguiente") or ""))})
     return _con_sesion(resp, request, persona["id"], persona["sesion_version"])
+
+
+_origen_col: bool | None = None
+
+
+async def _hay_origen(conn) -> bool:
+    """personas.origen existe (alter_v23 corrido). Sin ella el registro sigue igual, solo sin el origen."""
+    global _origen_col
+    if not _origen_col:                     # solo se recuerda el "si": si se corre despues, se nota sin reiniciar
+        _origen_col = bool(await conn.fetchval(
+            "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'personas' AND column_name = 'origen')"))
+    return _origen_col
 
 
 class _Rechazo(Exception):

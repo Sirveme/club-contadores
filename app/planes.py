@@ -73,13 +73,23 @@ TEXTOS = {
     "hola": "Hola, {nombre}",
     "cifra": "{n} negocios nuevos en {lugar} · {mes}",
     "foto_alt": "Duilio Restuccia, del Club de Contadores",
-    "foto_pie": "Duilio Restuccia · ex SUNAT",
+    "foto_pie": "Duilio Restuccia · Ex SUNAT",
+    "quien_soy": "Quién soy",
+    "quien_titulo": "Duilio Restuccia",
+    "quien_items": ["18 años en SUNAT: RUC, comprobantes, centro de cómputo y notificaciones",
+                    "25 años desarrollando sistemas",
+                    "Ingeniero economista",
+                    "5 años en Data Engineering",
+                    "2 años desarrollando con IA"],
+    "quien_whatsapp": "WhatsApp 967 317 946",
+    "cerrar": "Cerrar",
+    # Franja de confianza (club_config.mostrar_cliente_ccpl = 1)
+    "ccpl_nombre": "Colegio de Contadores Públicos de Loreto",
+    "ccpl_linea": "Sus boletas y facturas a colegiados salen por Facturalo.pro.",
     # Vista del producto en la portada (tableta y escritorio)
     "vista_titulo": "Nuevos negocios de {distrito}",
     "vista_ejemplo": "Ejemplo",
     "vista_ejemplo_titulo": "Así se ve tu distrito",
-    "vista_excel": "Descargar el Excel de {distrito}",
-    "vista_excel_ejemplo": "Quiero el Excel de mi distrito",
     "vista_nota": "Empresas inscritas en {mes}, con su actividad y su fecha de inscripción.",
     "vista_nota_ejemplo": "Empresas ficticias, solo para mostrarte cómo se ve.",
     "incluye": "Incluye todo lo del plan {plan}",
@@ -122,7 +132,7 @@ TEXTOS = {
 RESPALDO = {
     "planes": [{"codigo": "gratis", "orden": 10, "nombre": "Gratis", "para_que": "", "precio_mensual": 0,
                 "precio_anual": None, "titular": "NUEVOS NEGOCIOS GRATIS",
-                "linea": "Los negocios nuevos de tu distrito, cada mes. Descarga el Excel.",
+                "linea": "Tus próximos clientes: las empresas que acaban de inscribirse en tu distrito. Descarga el Excel.",
                 "boton": "Quiero mis nuevos negocios"}],
     "limites": {"gratis": {"nn_distritos": 1}},
     "herramientas": [{"plan_codigo": "gratis", "herramienta": "nn", "orden": 10, "titulo": "Nuevos Negocios",
@@ -330,4 +340,5 @@ def armar_portal(datos: dict, iconos: dict, *, nn_url: str, con_sesion: bool, en
     if (cfg.get("futuro_titulo") or "").strip():
         futuro = {"titulo": cfg["futuro_titulo"].strip(), "linea": (cfg.get("futuro_linea") or "").strip()}
     return {"planes": planes, "oferta": _oferta(cfg, hoy), "futuro": futuro, "textos": TEXTOS,
+            "cliente_ccpl": (cfg.get("mostrar_cliente_ccpl") or "").strip() == "1",
             "respaldo": datos.get("respaldo", False)}

@@ -86,6 +86,14 @@ templates.env.globals.update(identidad_abierta=identidad_abierta, como_entrar=co
                              calculadoras_en_portal=CALCULADORAS_EN_PORTAL)
 FOTO_PORTAL = BASE_DIR / "static" / "img" / "duilio.png"   # la sube Duilio; sin ella, espacio reservado
 
+
+def logo_ccpl() -> str:
+    """Ruta publica del logo del Colegio de Contadores Publicos de Loreto (static/img/ccpl-logo.*); '' si no esta."""
+    for ext in ("svg", "png", "webp", "jpg"):
+        if (BASE_DIR / "static" / "img" / f"ccpl-logo.{ext}").exists():
+            return f"/static/img/ccpl-logo.{ext}"
+    return ""
+
 COOKIE = "club_t"
 COOKIE_DIAS = 180
 CONSENT_VER = "club-2026-10-07"
@@ -319,6 +327,39 @@ def _con_cookie(resp, request: Request, token: str):
     return resp
 
 
+# --- De donde vino quien se registra (?ref=) -----------------------------------
+# Los enlaces de afuera (p. ej. la web del Colegio: ?ref=ccpl) pueden caer en cualquier pagina y la
+# persona registrarse mas tarde, desde otra. El primer ?ref= de afuera queda en una cookie y el
+# registro lo guarda como origen. Los ref que pone el propio sitio ("club", ...) no cuentan.
+COOKIE_REF = "club_ref"
+REF_DIAS = 60
+_REF_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,39}$")
+REF_PROPIOS = {"club", "nuevos-negocios", "identidad"}
+
+
+def ref_valido(v: str | None) -> str:
+    """El ref limpio (minusculas) si es de campana externa; '' si no sirve o es del propio sitio."""
+    v = (v or "").strip().lower()
+    return v if _REF_RE.match(v) and v not in REF_PROPIOS else ""
+
+
+def ref_de(request: Request, propuesto: str | None = "") -> str | None:
+    """El origen a guardar: el ref de campana que trae el formulario; si no trae uno, el de la cookie."""
+    return ref_valido(propuesto) or ref_valido(request.cookies.get(COOKIE_REF)) or None
+
+
+async def capturar_ref(request: Request, call_next):
+    """GET con ?ref= de afuera y sin cookie previa: guarda el ref (gana el primero)."""
+    resp = await call_next(request)
+    if request.method == "GET" and not request.cookies.get(COOKIE_REF):
+        ref = ref_valido(request.query_params.get("ref"))
+        if ref:
+            https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+            resp.set_cookie(COOKIE_REF, ref, max_age=REF_DIAS * 86400, httponly=True,
+                            samesite="lax", secure=https, domain=_dominio_cookie(request))
+    return resp
+
+
 # --- Rutas y dominios ---------------------------------------------------------
 # Rutas del Club SIN repetir "club": / (tablero) · /entrar · /igv · /directorio[/ubigeo]
 #   · /c/{slug} · /perfil · /empresario · /salir.  Internamente el tablero vive en
@@ -439,7 +480,8 @@ async def api_club_registro(payload: dict, request: Request):
             """,
             ruc, rol, r["verificacion"], r["revisar"], r.get("razon_social"), r.get("nombre_comercial"),
             r.get("ubigeo"), r.get("distrito"), correo, whatsapp, CONSENT_VER, token, sid,
-            optin, DIRECTORIO_VER, slug, (payload.get("origen") or "club")[:60], ip, ua or None)
+            optin, DIRECTORIO_VER, slug, ref_de(request, payload.get("origen")) or (payload.get("origen") or "club")[:60],
+            ip, ua or None)
     except asyncpg.UniqueViolationError:
         return JSONResponse({"ok": False, "accion": "ya_registrado",
                              "error": "Este RUC ya está en el Club."}, status_code=409)
@@ -553,20 +595,20 @@ EJEMPLO_VISTA = [   # empresas FICTICIAS: nunca se muestran negocios reales a qu
 ]
 
 
-async def _vista_hero(s: dict | None, nn_url: str, destino: str, tx: dict) -> dict:
-    """La vista real del producto de la portada: tarjetas de empresas nuevas del distrito y el boton del Excel.
-    Con sesion y distrito, son empresas JURIDICAS reales de ese distrito; sin ellas, un ejemplo con empresas ficticias."""
+async def _vista_hero(s: dict | None, tx: dict) -> dict:
+    """La vista del producto de la portada: las 3 empresas nuevas mas recientes del distrito (sin boton: el
+    boton principal del hero ya lleva al Excel). Con sesion y distrito, empresas JURIDICAS reales de ese
+    distrito; sin ellas, un ejemplo con empresas ficticias marcado "Ejemplo"."""
     if s and s.get("ubigeo"):
         filas = (await db.nn_negocios_distrito(s["ubigeo"]))[:3]
         if filas:
             distrito = titulo(s.get("distrito") or "tu distrito")
             mes = MESES[int(filas[0]["mes"][5:7])]
             return {"real": True, "titulo": tx["vista_titulo"].format(distrito=distrito),
-                    "nota": tx["vista_nota"].format(mes=mes), "boton": tx["vista_excel"].format(distrito=distrito), "url": nn_url,
+                    "nota": tx["vista_nota"].format(mes=mes),
                     "filas": [{"razon_social": titulo(f["razon_social"]), "fecha": f["fecha"],
-                               "descripcion": f["descripcion"] or ""} for f in filas]}
-    return {"real": False, "titulo": tx["vista_ejemplo_titulo"], "nota": tx["vista_nota_ejemplo"],
-            "boton": tx["vista_excel_ejemplo"], "url": destino, "filas": EJEMPLO_VISTA}
+                               "descripcion": (f["descripcion"] or "").capitalize()} for f in filas]}
+    return {"real": False, "titulo": tx["vista_ejemplo_titulo"], "nota": tx["vista_nota_ejemplo"], "filas": EJEMPLO_VISTA}
 
 
 def _url_registro(sig: str) -> str:
@@ -608,8 +650,7 @@ async def club_tablero(request: Request, t: str = ""):
     portal = planes_mod.armar_portal(await planes_mod.cargar(), ICONOS, nn_url=nn_url, con_sesion=bool(s),
                                      entrar=entrar, registro=_url_registro(home),
                                      mi_plan=mi_plan)
-    gratis = next((x for x in portal["planes"] if not x["de_pago"]), None)
-    vista = await _vista_hero(s, nn_url, (gratis or {}).get("destino") or entrar, portal["textos"])
+    vista = await _vista_hero(s, portal["textos"])
     cifra = portal["textos"]["cifra"].format(
         n=f"{nn['total']:,}", lugar=s["distrito"] if s and s.get("distrito") else "el Perú", mes=nn["mes_dato"]) if nn else ""
     ubic = ""
@@ -621,7 +662,7 @@ async def club_tablero(request: Request, t: str = ""):
         "nombre": (s.get("nombre_saludo") or nombre_saludo(s["ruc"] or "", s["razon_social"], s["nombre_comercial"])) if s else None,
         "ubic": ubic, "portal": portal, "cifra": cifra, "nn_url": nn_url, "mi_plan": mi_plan, "vista": vista,
         "pago": await _pago_en_revision(s, portal),
-        "foto": FOTO_PORTAL.exists(), "contadores_distrito": contadores_distrito,
+        "foto": FOTO_PORTAL.exists(), "logo_ccpl": logo_ccpl(), "contadores_distrito": contadores_distrito,
         "por_activar": await _por_activar(s, request)})
 
 

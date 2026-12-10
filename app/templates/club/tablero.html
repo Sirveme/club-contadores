@@ -6,7 +6,7 @@
 {% block titulo %}Club de Contadores · Nuevos Negocios{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=11">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=12">
 {% endblock %}
 
 {% block barra %}
@@ -50,6 +50,13 @@
    que solo aparece cuando el de la cabecera sale de pantalla (club-planes.js). #}
 {% macro boton_plan(pl) %}<a href="{{ pl.destino }}"{% if pl.externo %} target="_blank" rel="noopener"{% endif %}>{{ pl.boton }}</a>{% endmacro %}
 
+{# Franja de confianza: cliente real (club_config.mostrar_cliente_ccpl = 1). El logo va sobre una chapa
+   clara propia (el archivo trae fondo blanco); sin logo en static/img, solo el texto. #}
+{% macro franja_ccpl(clase) %}
+<p class="{{ clase }}">{% if logo_ccpl %}<span class="ccpl-chapa"><img src="{{ logo_ccpl }}" alt="{{ tx.ccpl_nombre }}" loading="lazy"></span>{% endif %}
+  <span><b>{{ tx.ccpl_nombre }}</b> {{ tx.ccpl_linea }}</span></p>
+{% endmacro %}
+
 {% block contenido %}
 <div class="portal" id="hoja"{% if mi_plan and mi_plan.estado != "sin_plan" %} data-inicial="{{ mi_plan.codigo }}"{% endif %}>
   {# Mi plan: siempre a la vista para quien tiene uno; se vuelve aviso cuando faltan pocos dias o ya vencio. #}
@@ -87,12 +94,24 @@
           <li><b>{{ f.razon_social }}</b><span>{{ f.descripcion }}</span><time>{{ f.fecha }}</time></li>{% endfor %}
         </ul>
         <p class="vista-nota">{{ vista.nota }}</p>
-        <a class="vista-excel" href="{{ vista.url }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>{{ vista.boton }}</a>
       </aside>
       {% endif %}
-      {% if foto %}<figure class="foto"><img src="/static/img/duilio.png" alt="{{ tx.foto_alt }}" loading="eager"><figcaption>{{ tx.foto_pie }}</figcaption></figure>{% endif %}
+      {% if foto %}<figure class="foto"><img src="/static/img/duilio.png" alt="{{ tx.foto_alt }}" loading="eager">
+        <figcaption><span>{{ tx.foto_pie }}</span>
+          <button type="button" class="chip-quien" data-abre="quienSoy" aria-haspopup="dialog">{{ tx.quien_soy }}</button></figcaption></figure>{% endif %}
       {% if cifra %}<p class="cifra">{{ cifra }}</p>{% endif %}
     </div>
+    {% if portal.cliente_ccpl %}{{ franja_ccpl("ccpl") }}{% endif %}
+    {% if foto %}
+    <dialog class="quien" id="quienSoy" aria-labelledby="quienTit"><div class="quien-caja">
+      <form method="dialog" class="quien-x"><button aria-label="{{ tx.cerrar }}">×</button></form>
+      <img src="/static/img/duilio.png" alt="" class="quien-foto">
+      <h2 id="quienTit">{{ tx.quien_titulo }}</h2>
+      <ul>{% for it in tx.quien_items %}<li>{{ it }}</li>{% endfor %}</ul>
+      <a class="quien-wa" href="https://wa.me/51967317946" target="_blank" rel="noopener">{{ tx.quien_whatsapp }}</a>
+      {% if portal.cliente_ccpl %}{{ franja_ccpl("ccpl en-modal") }}{% endif %}
+    </div></dialog>
+    {% endif %}
     {% else %}
     <header class="plan-cab">
       <p class="precio"><b>S/ {{ pl.precio }}</b> {{ tx.al_mes }}</p>
@@ -140,7 +159,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/club-planes.js?v=4"></script>
+<script src="/static/js/club-planes.js?v=5"></script>
 {% if s %}<script>
 document.getElementById("optDir").addEventListener("change", async e => {
   const msg = document.getElementById("optMsg"), cb = e.target;

@@ -66,3 +66,16 @@
   });
   window.addEventListener("hashchange", () => mostrar(desdeHash() || portal.dataset.inicial, false));
 })();
+
+/* "Quién soy": el chip bajo la foto abre el modal (<dialog>); se cierra con ×, Esc o tocando afuera. */
+(() => {
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-abre]");
+    if (b) {
+      const d = document.getElementById(b.dataset.abre);
+      if (d && d.showModal) { d.showModal(); }
+      return;
+    }
+    if (e.target.matches("dialog.quien")) e.target.close();      // clic en el fondo (fuera de la caja)
+  });
+})();

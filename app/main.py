@@ -114,6 +114,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 app.include_router(club.router)
 app.middleware("http")(club.enrutar_por_dominio)  # club.perusistemas.pro -> Club
+app.middleware("http")(club.capturar_ref)         # ?ref= de afuera (ccpl, ...) -> cookie -> origen del registro
 
 
 @app.middleware("http")
@@ -879,7 +880,7 @@ async def api_nn_suscribir(payload: dict, request: Request):
         "nombre_comercial": info.get("nombre_comercial"),
         "es_contador": info["es_contador"], "distrito": distrito, "ubigeo": ubigeo_final,
         "correo": correo, "whatsapp": whatsapp,
-        "origen": (payload.get("origen") or "nuevos-negocios")[:60],
+        "origen": club.ref_de(request, payload.get("origen")) or (payload.get("origen") or "nuevos-negocios")[:60],
         "consentimiento": True,
         "ip": _client_ip(request), "user_agent": request.headers.get("user-agent", ""),
     }

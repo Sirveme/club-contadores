@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS bak_lanz_club_config      AS SELECT * FROM club_confi
 UPDATE club_plan SET activo = true, actualizado_en = now() WHERE codigo IN ('gratis', 'p5', 'p15', 'p55');
 
 -- 2) Textos de los planes
+UPDATE club_plan SET linea = 'Tus próximos clientes: las empresas que acaban de inscribirse en tu distrito. Descarga el Excel.',
+       actualizado_en = now() WHERE codigo = 'gratis';
 UPDATE club_plan SET para_que = 'Tus herramientas del día', titular = 'Tus herramientas del día',
        linea = 'Verifica listas de RUC, mira cuánto IGV te afectan tus proveedores SSCO y pasa a Excel la propuesta de compras del SIRE.',
        boton = 'Activar por S/ {precio} al mes', actualizado_en = now() WHERE codigo = 'p5';
@@ -74,7 +76,8 @@ INSERT INTO club_config (clave, valor, descripcion) VALUES
     ('oferta_hasta', '2026-12-25', 'Último día de la oferta (AAAA-MM-DD, hora de Lima).'),
     ('gracia_dias', '7', 'Días de gracia tras el vencimiento.'),
     ('futuro_titulo', '', 'Vacío = sin sección de lo que viene.'),
-    ('futuro_linea', '', 'Vacío = sin sección de lo que viene.')
+    ('futuro_linea', '', 'Vacío = sin sección de lo que viene.'),
+    ('mostrar_cliente_ccpl', '1', '1 = la portada muestra la franja del Colegio de Contadores Públicos de Loreto (cliente de Facturalo.pro). 0 = la oculta.')
 ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, actualizado_en = now();
 
 COMMIT;
@@ -82,7 +85,7 @@ COMMIT;
 -- VERIFICACION (solo lectura). Esperado:
 --   planes activos: gratis, p5, p15, p55
 --   gratis: nn, ficha_ruc, ruc_suelto | p5: nn_distritos, verificador, ssco_lote, sire | p15: nn_distritos, buzon | p55: nn_distritos, buzon
---   acceso_por_plan = 1, oferta_hasta = 2026-12-25, gracia_dias = 7
+--   acceso_por_plan = 1, oferta_hasta = 2026-12-25, gracia_dias = 7, mostrar_cliente_ccpl = 1
 SELECT codigo, activo FROM club_plan ORDER BY orden;
 SELECT plan_codigo, herramienta, orden, activo FROM club_plan_herramienta ORDER BY plan_codigo, orden;
-SELECT clave, valor FROM club_config WHERE clave IN ('acceso_por_plan', 'oferta_hasta', 'oferta_texto', 'gracia_dias', 'futuro_titulo') ORDER BY clave;
+SELECT clave, valor FROM club_config WHERE clave IN ('acceso_por_plan', 'oferta_hasta', 'oferta_texto', 'gracia_dias', 'futuro_titulo', 'mostrar_cliente_ccpl') ORDER BY clave;
