@@ -528,3 +528,15 @@ dialog.salida::backdrop { background: rgb(0 0 0 / .6); }
 .pago-titular { display: grid; gap: .25em; padding: .7em .85em; border-radius: .55em; background: var(--cell-2); border: 1px solid var(--grid); }
 .pago-tit-nombre { margin: 0; font: 800 1.12em/1.25 var(--sans); color: var(--fg); }
 .pago-tit-abrev { margin: 0; font-size: .86em; color: var(--muted); }
+
+/* /mi-plan: buzón con alerta.pe (app/alerta.py) */
+.buzon-alerta { display: grid; gap: .6em; color: var(--fg); }
+.buzon-alerta p { margin: 0; line-height: 1.45; }
+.buzon-alerta .acciones { display: flex; flex-wrap: wrap; gap: .5em; }
+.buzon-alerta .accion { display: inline-flex; gap: .4em; padding: .38em .9em; border-radius: 999px; border: 1px solid var(--pl);
+  background: color-mix(in srgb, var(--pl) 14%, transparent); color: var(--fg); text-decoration: none; font-weight: 600; }
+.buzon-alerta .accion.sec { border-color: var(--grid); background: transparent; color: var(--muted); }
+.buzon-alerta .accion i { font-style: normal; color: var(--pl); }
+.buzon-alerta .accion-boton { font: 700 1em var(--sans); min-height: 44px; padding: .5em 1.2em; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--pl); background: var(--pl); color: var(--bg); }
+.buzon-alerta .accion-boton:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }

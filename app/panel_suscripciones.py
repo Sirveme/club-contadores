@@ -19,7 +19,7 @@ import asyncpg
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from . import club, db, identidad, pagos, planes
+from . import alerta, club, db, identidad, pagos, planes
 from . import suscripciones as S
 from .panel_llaves import NO_CACHE, _mismo_sitio
 
@@ -100,6 +100,8 @@ async def _pagina(request: Request, dni: str = "", aviso: str = "", error: str =
     return club.templates.TemplateResponse(request, "club/panel_suscripciones.html", {
         "s": await club.socio_actual(request), "inicio": club.inicio(request), "listo": listo,
         "t": await S.tablero() if listo else None, "persona": persona, "buscado": buscado,
+        "alerta": await alerta.para_panel() if listo else None,
+        "persona_alerta": (await alerta.uso_de([persona["id"]])).get(str(persona["id"])) if persona and listo else None,
         "pagos": await pagos.pendientes() if listo else [],
         "pagos_listo": (await planes.cargar())["config"].get("_pagos") == "1",
         "aviso": aviso[:200], "error": error[:200], "canales": S.CANALES, "meses_max": S.MESES_MAX,

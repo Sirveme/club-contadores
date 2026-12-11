@@ -44,6 +44,7 @@ from . import distritos as mis_distritos  # noqa: E402  (distritos adicionales d
 from . import pagos  # noqa: E402  (pantalla de pago de los planes: /plan/{codigo})
 from . import embudo  # noqa: E402  (embudo de compra y cuadro de salida del pago)
 from . import ideas  # noqa: E402  (/ideas "Pide una herramienta")
+from . import alerta  # noqa: E402  (integración con alerta.pe: cupo del buzón por plan)
 
 SITE_BASE = os.getenv("SITE_BASE", "https://observatorio.perusistemas.pro").rstrip("/")
 # URL del registro ante la ANPD (placeholder editable hasta tener el archivo).
@@ -105,7 +106,10 @@ async def lifespan(app: FastAPI):
     await db.connect()
     await club.asegurar_esquema()
     await api_v1.asegurar_esquema()
+    # Cola de avisos a alerta.pe (app/alerta.py). Sin CLUB_ALERTA_KEY cada pasada no hace nada.
+    cola_alerta = asyncio.create_task(alerta.bucle())
     yield
+    cola_alerta.cancel()
     await db.disconnect()
 
 
@@ -146,6 +150,7 @@ app.include_router(mis_distritos.router)   # /mis-distritos (distritos adicional
 app.include_router(pagos.router)           # /plan/{codigo} (pantalla de pago y aviso "Ya pagué")
 app.include_router(embudo.router)          # /api/embudo (eventos y cuadro de salida)
 app.include_router(ideas.router)           # /ideas (sugerencias y votos)
+app.include_router(alerta.router)          # /mi-plan/alerta y /api/alerta/canjear (integración con alerta.pe)
 app.include_router(extension.router)      # /extension/vincular (puente con la extension Ficha RUC)
 app.include_router(panel_llaves.router)   # /panel/llaves (protegido por proteger_panel)
 app.include_router(panel_suscripciones.router)   # /panel/suscripciones (idem)

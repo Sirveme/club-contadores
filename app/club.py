@@ -730,7 +730,9 @@ async def club_mi_plan(request: Request, activado: str = ""):
         del_plan = suscripciones.clientes_buzon(ctx, mi_plan["codigo"]) if mi_plan["estado"] != "sin_plan" else 0
         if del_plan:
             activos = await _pool().fetchval("SELECT clientes FROM club_buzon WHERE persona_id = $1::uuid", s["persona_id"]) or 0
-            buzon = {"plan": del_plan, "activos": activos}
+            # Integración con alerta.pe (app/alerta.py): botón para vincular y uso REAL. None = apagada.
+            from . import alerta
+            buzon = {"plan": del_plan, "activos": activos, "alerta": await alerta.para_mi_plan(s["persona_id"], del_plan)}
     tx = portal["textos"]
     # Renovar: por la pantalla de pago; si aun no puede atender, por el WhatsApp del Club.
     renovar_url = f"/plan/{mi_plan['codigo']}" if planes_mod.pago_abierto(datos["config"]) else suscripciones.enlace_whatsapp(

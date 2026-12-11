@@ -333,15 +333,30 @@ async def activar(persona_id, plan: str, meses: int, *, precio_cobrado: Decimal,
         str(persona_id), plan, prop["inicio"], prop["vence"], meses, precio_cobrado, prop["precio_congelado"],
         canal or None, pagado_en, pagador or None, nota or None, pagook_pago_id or None, comprobante or None,
         str(admin_id) if admin_id else None, origen if origen in ("manual", "automatico") else "manual")
+    await _avisar_alerta(persona_id, "activar")
     return prop
+
+
+async def _avisar_alerta(persona_id, motivo: str) -> None:
+    """El plan cambió: si la persona está vinculada con alerta.pe, se encola el aviso de su
+    nuevo cupo (app/alerta.py). Nunca rompe la activación ni la anulación."""
+    try:
+        from . import alerta
+        await alerta.encolar(persona_id, motivo)
+    except Exception as e:
+        planes.log.error("suscripciones: no pude encolar el aviso a alerta.pe (%s)", type(e).__name__)
 
 
 async def anular(suscripcion_id: int, admin_id, motivo: str) -> bool:
     """Anula un periodo (no se borra: queda en el historial). El acceso se recalcula solo."""
-    r = await db._pool.execute(
+    persona_id = await db._pool.fetchval(
         "UPDATE club_suscripcion SET anulado_en = now(), anulado_por = $2::uuid, anulado_motivo = $3 "
-        "WHERE id = $1 AND anulado_en IS NULL", suscripcion_id, str(admin_id) if admin_id else None, motivo or None)
-    return r.endswith(" 1")
+        "WHERE id = $1 AND anulado_en IS NULL RETURNING persona_id",
+        suscripcion_id, str(admin_id) if admin_id else None, motivo or None)
+    if persona_id is None:
+        return False
+    await _avisar_alerta(persona_id, "anular")
+    return True
 
 
 async def marcar_buzon(persona_id, clientes: int, admin_id, nota: str = "") -> None:
@@ -390,6 +405,14 @@ async def tablero() -> dict:
         if r["plan_codigo"]:
             d["filas"].append({"plan_codigo": r["plan_codigo"], "inicio": r["inicio"], "vence": r["vence"],
                                "precio_congelado": r["precio_congelado"]})
+    # Buzón: para quien está vinculado con alerta.pe manda el uso REAL leído allá (app/alerta.py);
+    # el número anotado a mano (club_buzon) queda solo para quien no está vinculado.
+    try:
+        from . import alerta
+        uso_real = await alerta.uso_de([d["persona_id"] for d in por_persona.values()])
+    except Exception as e:
+        planes.log.error("suscripciones: no pude leer el uso real de alerta.pe (%s)", type(e).__name__)
+        uso_real = {}
     socios, por_vencer, buzon_activar, buzon_retirar = [], [], [], []
     try:                                        # quienes pidieron NO recibir el recordatorio por WhatsApp
         sin_wa = {r["persona_id"] for r in await db._pool.fetch("SELECT persona_id FROM club_recordatorio WHERE NOT whatsapp")}
@@ -400,6 +423,10 @@ async def tablero() -> dict:
         # "nombre" es el de la persona; el del plan va en "nombre_plan".
         d.update({**e, "nombre": d["nombre"], "nombre_plan": e["nombre"]},
                  buzon_plan=clientes_buzon(ctx, e["codigo"]) if e["estado"] != "sin_plan" else 0)
+        u = uso_real.get(d["persona_id"])
+        d["alerta"] = u                                  # None = no vinculado
+        if u is not None and not u.get("sin_dato"):
+            d["buzon_activado"] = int(u.get("vigilados") or 0)
         if e["estado"] != "sin_plan":
             socios.append(d)
             if e["aviso"]:
@@ -410,6 +437,9 @@ async def tablero() -> dict:
                 d["sin_recordatorio"] = d["persona_id"] in {str(x) for x in sin_wa}
                 d["wa"] = enlace_whatsapp(d["whatsapp"], msg) if msg and not d["sin_recordatorio"] else ""
                 por_vencer.append(d)
+        if u is not None:
+            # Vinculado: nadie tiene que activar ni retirar a mano; alerta.pe aplica el cupo sola.
+            continue
         if d["buzon_plan"] > d["buzon_activado"]:
             buzon_activar.append(d)
         elif d["buzon_plan"] < d["buzon_activado"]:
@@ -417,5 +447,6 @@ async def tablero() -> dict:
     socios.sort(key=lambda d: d["vence"])
     por_vencer.sort(key=lambda d: d["vence"])
     return {"socios": socios, "por_vencer": por_vencer, "buzon_activar": buzon_activar, "buzon_retirar": buzon_retirar,
+            "vinculados": [d for d in por_persona.values() if d.get("alerta") is not None],
             "aviso_dias": ctx["aviso"], "gracia_dias": ctx["gracia"], "control": ctx["control"],
             "oferta_hasta": ctx["oferta_hasta"]}
