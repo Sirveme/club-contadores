@@ -5,7 +5,7 @@
 {% block titulo %}{{ tx.completar_tipo if tipo == "completar" else tx.tipo[tipo] }} {{ plan.nombre }} · Club de Contadores{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=17">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=18">
 {% endblock %}
 {% block contenido %}
 <div class="portal pago" id="hoja">
@@ -42,6 +42,27 @@
       {{ tx.rechazado_sigue }}{% if wa_club %} <a href="{{ wa_club }}" target="_blank" rel="noopener">{{ tx.rechazado_wa }} ↗</a>{% endif %}</p>
     {% endif %}
 
+    {% if extras %}
+    {# Complementos (app/complementos.py): clientes y asistentes extra. Es un formulario GET: al cambiar una
+       cantidad la página se vuelve a pedir y el SERVIDOR recalcula el total (sin JS, con el botón). #}
+    <form class="pago-extras" id="extras" method="get" action="/plan/{{ plan.codigo }}#extras">
+      {% if periodo == "anual" %}<input type="hidden" name="periodo" value="anual">{% endif %}
+      <h2>{{ tx.x_titulo }}</h2>
+      <p class="pago-extras-ayuda">{{ tx.x_ayuda }}</p>
+      {% for o in extras.opciones %}
+      <label class="pago-extra" for="x-{{ o.campo }}"><span><b>{{ o.nombre_plural|capitalize }}</b>
+          <small>{{ (tx.x_cada_anio if o.anual else tx.x_cada_mes).format(precio=o.precio) }}</small></span>
+        <input id="x-{{ o.campo }}" type="number" name="{{ o.campo }}" min="0" max="{{ extras.max }}" step="1" inputmode="numeric" value="{{ o.cantidad }}"></label>
+      {% endfor %}
+      {% if extras.error %}<p class="pago-msg" role="alert">{{ tx.x_error.format(max=extras.max) }}</p>{% endif %}
+      {% if extras.detalle %}
+      <p class="pago-extras-suma">{{ tx.x_plan.format(monto=plan.precio) }}{% for d in extras.detalle %} + {{ d.cantidad }} {{ d.nombre }} S/ {{ d.monto_txt }}{% endfor %}.
+        <b>{{ tx.x_total.format(total=monto) }}</b></p>
+      {% endif %}
+      <button type="submit" class="pago-extras-btn">{{ tx.x_actualizar }}</button>
+    </form>
+    {% endif %}
+
     <div class="pago-caja">
       <h2>{{ tx.paga.format(monto=monto, medios=medios) }}</h2>
       {% if un_numero %}
@@ -68,7 +89,7 @@
       </ol>
     </div>
 
-    <form class="pago-form" id="pagoForm" data-plan="{{ plan.codigo }}" data-periodo="{{ periodo }}" data-enviando="{{ tx.buscando }}" data-falla="{{ tx.e_falla }}" novalidate>
+    <form class="pago-form" id="pagoForm" data-plan="{{ plan.codigo }}" data-periodo="{{ periodo }}"{% if extras %}{% for o in extras.opciones %} data-{{ o.campo }}="{{ o.cantidad }}"{% endfor %}{% endif %} data-enviando="{{ tx.buscando }}" data-falla="{{ tx.e_falla }}" novalidate>
       <h2>{{ tx.ya_pague }}</h2>
       {% if bills|length > 1 %}
       <fieldset class="pago-campo">
@@ -117,5 +138,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/club-pago.js?v=3"></script>
+<script src="/static/js/club-pago.js?v=4"></script>
 {% endblock %}

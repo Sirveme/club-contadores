@@ -540,3 +540,20 @@ dialog.salida::backdrop { background: rgb(0 0 0 / .6); }
 .buzon-alerta .accion-boton { font: 700 1em var(--sans); min-height: 44px; padding: .5em 1.2em; border-radius: 10px; cursor: pointer;
   border: 1px solid var(--pl); background: var(--pl); color: var(--bg); }
 .buzon-alerta .accion-boton:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+/* Complementos en la pantalla de pago (clientes y asistentes extra) y en Mi plan */
+.pago-extras { display: grid; gap: .75em; padding: 1em .95em 1.1em; background: var(--cell); border: 1px dashed var(--grid); border-radius: .7em; }
+.pago-extras h2 { margin: 0; font: 800 1.2em/1.15 var(--pl-display); font-stretch: 90%; }
+.pago-extras-ayuda, .pago-extras-suma { margin: 0; line-height: 1.4; }
+.pago-extras-ayuda { color: var(--muted); font-size: .93em; }
+.pago-extra { display: flex; align-items: center; justify-content: space-between; gap: 1em; min-height: 44px; cursor: pointer; }
+.pago-extra span { display: grid; gap: .1em; }
+.pago-extra small { color: var(--muted); }
+.pago-extra input { box-sizing: border-box; width: 5.5em; min-height: 44px; padding: .3em .4em; font: inherit; font-size: 1.05em; text-align: center;
+  color: var(--fg); background: var(--bg); border: 1px solid var(--grid); border-radius: .5em; }
+.pago-extra input:focus { outline: none; border-color: var(--pl); }
+.pago-extras-btn { all: unset; box-sizing: border-box; justify-self: start; min-height: 44px; padding: .5em 1.1em; display: inline-flex; align-items: center;
+  font-weight: 700; border: 1px solid var(--grid); border-radius: .6em; cursor: pointer; }
+.pago-extras-btn:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+@media (min-width: 700px) { .pago-extras { padding: 1.2em 1.4em 1.3em; } }
+.buzon-extras { margin: .35em 0 0; color: var(--muted); }

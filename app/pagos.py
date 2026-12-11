@@ -51,6 +51,16 @@ TX = {
     "anual": "Anual",
     "ahorras": "ahorras {n} meses",
     "e_oferta": "Esa oferta ya no está disponible.",
+    # Complementos: clientes y asistentes extra, pagados junto con el plan (app/complementos.py)
+    "x_titulo": "Suma a tu plan",
+    "x_ayuda": "Se pagan junto con tu plan, en un solo pago, y duran lo mismo que este periodo.",
+    "x_cada_mes": "S/ {precio} al mes cada uno",
+    "x_cada_anio": "S/ {precio} al año cada uno",
+    "x_actualizar": "Actualizar total",
+    "x_plan": "Plan S/ {monto}",
+    "x_total": "Total: S/ {total}",
+    "x_error": "Revisa las cantidades: van de 0 a {max}.",
+    "e_extras": "No pudimos sumar esos complementos. Revisa las cantidades e inténtalo otra vez.",
     "sumamos": "Cada mes sumamos herramientas: las que más pide la comunidad y las que exigen los cambios de normas tributarias.",
     "pide": "Pide una herramienta",
     # Cuadro al intentar salir (una vez por visita; cada pregunta se puede saltar)
@@ -306,7 +316,14 @@ async def pagina(request: Request, codigo: str):
         pendiente["wa"] = suscripciones.enlace_whatsapp(cfg.get("whatsapp_club"), TX["recibido_wa_msg"].format(plan=pendiente["plan"]))
     elif rechazo_visible(sol, ahora):
         rechazado = {"fecha": suscripciones.fecha_larga(sol["creado_en"].astimezone(planes.LIMA).date()), "motivo": (sol["motivo"] or "").rstrip(". ")}
-    monto = planes._num(prop["total"])
+    # Complementos (clientes y asistentes extra, app/complementos.py): se pagan JUNTO con el plan, en un
+    # solo monto que calcula el servidor. Solo con un plan que trae buzón, en mensual o anual.
+    from . import complementos
+    extras = None
+    if periodo in ("mensual", "anual") and suscripciones.clientes_buzon(await suscripciones._contexto(), codigo):
+        extras = await complementos.para_pago(dict(request.query_params), prop["meses"])
+    q_extras = "&".join(f"{o['campo']}={o['cantidad']}" for o in extras["opciones"] if o["cantidad"]) if extras else ""
+    monto = planes._num(prop["total"] + (extras["total"] if extras else 0))
     actual = prop["anterior"]
     if periodo == "completar":
         cubre = TX["cubre_completar"].format(vence=suscripciones.fecha_larga(oferta["vence"]))
@@ -321,8 +338,8 @@ async def pagina(request: Request, codigo: str):
     selector = None
     if periodo != "completar" and prop.get("anual") is not None:
         mensual = prop["precio_mensual"]
-        selector = {"actual": periodo, "mensual": {"precio": planes._num(mensual), "url": f"/plan/{codigo}"},
-                    "anual": {"precio": planes._num(prop["anual"]), "url": f"/plan/{codigo}?periodo=anual",
+        selector = {"actual": periodo, "mensual": {"precio": planes._num(mensual), "url": f"/plan/{codigo}" + (f"?{q_extras}" if q_extras else "")},
+                    "anual": {"precio": planes._num(prop["anual"]), "url": f"/plan/{codigo}?periodo=anual" + (f"&{q_extras}" if q_extras else ""),
                               "ahorras": TX["ahorras"].format(n=ahorro_meses(mensual, prop["anual"]))}}
     # Para el cuadro de salida: el anual de este plan ("Es caro") y el plan mas grande ("31 o mas" clientes).
     anual_salida = None
@@ -338,7 +355,9 @@ async def pagina(request: Request, codigo: str):
     return club.templates.TemplateResponse(request, "club/pago.html", {
         "s": s, "inicio": club.inicio(request), "tx": TX, "plan": {
             "codigo": codigo, "nombre": nombres[codigo], "titular": p["titular"].replace("{precio}", planes._num(p["precio_mensual"])),
-            "precio": monto, "lista": planes._num(prop["precio_lista"])},
+            "precio": planes._num(prop["total"]), "lista": planes._num(prop["precio_lista"])},
+        "extras": ({**extras, "total_txt": planes._num(extras["total"]),
+                    "detalle": [{**d, "monto_txt": planes._num(d["monto"])} for d in extras["detalle"]]} if extras else None),
         "tipo": "completar" if periodo == "completar" else prop["tipo"], "periodo": periodo, "unidad": unidad,
         "selector": selector, "oferta_hasta": hora_larga(oferta["hasta"]) if oferta else "",
         "monto": monto, "bills": bills, "titular": planes.titular_pago(cfg, bills), "medios": medios_txt(bills), "tu_medios": medios_txt(bills, "tu"),
@@ -446,7 +465,7 @@ async def _cobrar_con_pagook(persona_id, plan: str, canal: str, titular: str, pr
     #    para que el administrador lo termine desde el panel (no se pierde ni se reclama dos veces).
     try:
         activa = await suscripciones.activar(
-            persona_id, plan, meses, precio_cobrado=monto, canal=banco, pagado_en=momento, pagador=titular,
+            persona_id, plan, meses, precio_cobrado=prop.get("plan_total", monto), canal=banco, pagado_en=momento, pagador=titular,
             nota="Cobro automático con PagoOK", pagook_pago_id=pid, comprobante="", admin_id=None, origen="automatico")
         if not activa:
             raise RuntimeError("proponer devolvio None")
@@ -454,6 +473,17 @@ async def _cobrar_con_pagook(persona_id, plan: str, canal: str, titular: str, pr
     except Exception:
         planes.log.exception("pagos: PagoOK reclamado pero no pude activar el plan (pago %s)", pid)
         return {**cola, "estado": "ok", "reclamado_sin_activar": True}
+    # 4) Complementos pagados con el plan (si los hay): las mismas fechas de ese periodo. Si este paso fallara,
+    #    el pago y el plan ya están: el panel lo muestra en «Complementos pagados sin activar».
+    if prop.get("extras"):
+        try:
+            from . import complementos
+            await complementos.activar(persona_id, prop["extras"], inicio=activa["inicio"], vence=activa["vence"], meses=meses,
+                                       origen="con_plan", suscripcion_id=activa["id"], canal=banco, pagado_en=momento,
+                                       pagador=titular, nota="Pagado junto con el plan (cobro automático)", pagook_pago_id=pid)
+            await suscripciones._avisar_alerta(persona_id, "complemento")
+        except Exception:
+            planes.log.exception("pagos: plan activado pero no pude registrar sus complementos (pago %s)", pid)
     return {"activado": True, "estado": "ok", "vence": activa["vence"], "plan": plan, "monto": monto, "medio": banco}
 
 
@@ -484,6 +514,19 @@ async def api_ya_pague(payload: dict, request: Request):
     prop, _ = await propuesta(s["persona_id"], codigo, str(payload.get("periodo") or "mensual"))
     if not prop:
         return JSONResponse({"ok": False, "error": TX["e_oferta"]}, status_code=409)
+    # Complementos pagados junto con el plan: el total (plan + complementos) también lo pone el servidor.
+    pedido = {}
+    crudo = payload.get("extras") if isinstance(payload.get("extras"), dict) else {}
+    if any(str(v if v is not None else "").strip() not in ("", "0") for v in crudo.values()):
+        from . import complementos
+        periodo = str(payload.get("periodo") or "mensual")
+        ofrece = None
+        if periodo in ("mensual", "anual") and suscripciones.clientes_buzon(await suscripciones._contexto(), codigo):
+            ofrece = await complementos.para_pago(crudo, prop["meses"])
+        if not ofrece or ofrece["error"] or not ofrece["detalle"]:
+            return JSONResponse({"ok": False, "error": TX["e_extras"]}, status_code=422)
+        pedido = ofrece["pedido"]
+        prop = {**prop, "plan_total": prop["total"], "total": prop["total"] + ofrece["total"], "extras": ofrece["detalle"]}
     from . import embudo
     await embudo.registrar(request, "ya_pague", codigo, s["persona_id"])
     try:
@@ -493,4 +536,9 @@ async def api_ya_pague(payload: dict, request: Request):
         return JSONResponse({"ok": False, "error": TX["e_falla"]}, status_code=500)
     if res["estado"] == "pendiente":
         return JSONResponse({"ok": False, "error": TX["e_pendiente"]}, status_code=409)
+    if pedido:                                   # el aviso recuerda qué complementos se pagaron con el plan
+        try:
+            await complementos.anotar_en_solicitud(s["persona_id"], pedido)
+        except Exception:
+            planes.log.exception("pagos: no pude anotar los complementos en el aviso")
     return JSONResponse({"ok": True, "activado": res["activado"]}, headers={"Cache-Control": "no-store"})

@@ -733,6 +733,15 @@ async def club_mi_plan(request: Request, activado: str = ""):
             # Integración con alerta.pe (app/alerta.py): botón para vincular y uso REAL. None = apagada.
             from . import alerta
             buzon = {"plan": del_plan, "activos": activos, "alerta": await alerta.para_mi_plan(s["persona_id"], del_plan)}
+            # Asistentes que incluye el plan (None = aún sin ese límite) y complementos que valen hoy.
+            from . import complementos
+            hoy_x = suscripciones.hoy_lima()
+            buzon["asistentes"] = suscripciones.asistentes_buzon(ctx, mi_plan["codigo"])
+            buzon["extras"] = [{"cantidad": f["cantidad"], "nombre": f["nombre"] if f["cantidad"] == 1 else f["nombre_plural"],
+                                "vence": suscripciones.fecha_larga(f["vence"])}
+                               for f in await complementos.filas_de(s["persona_id"])
+                               if f["inicio"] <= hoy_x <= f["vence"] + timedelta(days=ctx["gracia"])]
+            buzon["hay_complementos"] = bool(await complementos.catalogo())
     tx = portal["textos"]
     # Renovar: por la pantalla de pago; si aun no puede atender, por el WhatsApp del Club.
     renovar_url = f"/plan/{mi_plan['codigo']}" if planes_mod.pago_abierto(datos["config"]) else suscripciones.enlace_whatsapp(

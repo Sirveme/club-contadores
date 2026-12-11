@@ -155,6 +155,12 @@ TEXTOS = {
     "buzon_sin_dato": "Tu buzón en alerta.pe está conectado a tu plan ({cupo} clientes).",
     "buzon_ir": "Ir a mi buzón",
     "buzon_cupo": "Elegir qué clientes vigilar",
+    # Asistentes del plan y complementos (app/complementos.py)
+    "buzon_asistentes": "Tu plan incluye {n} asistentes para tu buzón.",
+    "buzon_asistentes_uso": "Hoy tienes {a} de {l}.",
+    "buzon_asistentes_pend": "Hay {p} por aceptar su invitación.",
+    "extra_linea": "Además tienes {n} {que} hasta el {fecha}.",
+    "extra_agregar": "Sumar clientes o asistentes al renovar",
     "buzon_pendiente": "Tu plan incluye el buzón de {n} clientes. Lo activamos contigo por WhatsApp.",
     "pago_en_revision": "Estamos verificando tu pago del plan {plan}.",
     "pago_ver": "Ver mi aviso",

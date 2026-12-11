@@ -19,6 +19,10 @@
       y <span class="mono">sql/alter_v19_suscripciones.sql</span>. Después recarga esta página.</p></div></section>
   {% else %}
 
+  {% if extras_sin_activar %}
+  <div class="msg err"><b>Complementos pagados sin activar</b> (el plan se activó y este paso falló): ábrelos y actívalos a mano en «Complementos».
+    {% for x in extras_sin_activar %}<br>{{ x.nombre or "Sin nombre" }} · DNI <a href="/panel/suscripciones?dni={{ x.dni }}#complementos" class="mono">{{ x.dni }}</a> · pagó S/ {{ x.monto }} · pidió <span class="mono">{{ x.complementos }}</span>{% endfor %}</div>
+  {% endif %}
   {% if pagos_listo %}
   <section class="panel" aria-label="Pagos por verificar" style="margin-bottom:12px">
     <header class="panel-cab"><b{% if pagos %} style="color:var(--warn)"{% endif %}>Pagos por verificar{% if pagos %} ({{ pagos|length }}){% endif %}</b>
@@ -111,7 +115,7 @@
       {% if p.pago %}
       <input type="hidden" name="solicitud_id" value="{{ p.pago.id }}">
       <div class="msg info"><b>Avisó un pago:</b> plan {{ p.pago.plan_nombre }}{% if p.pago.meses and p.pago.meses > 1 %} · {{ p.pago.meses }} meses{% endif %} · S/ {{ p.pago.monto_txt }} por {{ p.pago.medio }} ·
-        titular <b>{{ p.pago.pagador }}</b> · {{ p.pago.cuando }}. El formulario ya trae esos datos: verifica el pago en tu billetera
+        titular <b>{{ p.pago.pagador }}</b> · {{ p.pago.cuando }}.{% if p.pago.extras_txt %} <b>El monto incluye {{ p.pago.extras_txt }}</b>: al activar se registran con las mismas fechas del plan.{% endif %} El formulario ya trae esos datos: verifica el pago en tu billetera
         antes de activar. Al activar, su aviso queda cerrado.</div>
       {% endif %}
       <div class="tabla-wrap"><table class="tabla">
@@ -154,6 +158,52 @@
       <div><button class="btn-ver" type="submit">Activar →</button></div>
     </form>
   </section>
+
+  {% if p.catalogo or p.complementos %}
+  <section class="panel" aria-label="Complementos" style="margin-bottom:12px" id="complementos">
+    <header class="panel-cab"><b>Complementos</b>
+      <span>Clientes y asistentes extra del buzón. Con el plan se pagan en la pantalla de pago; aquí activas uno suelto, con la fecha de vencimiento que tú pongas.
+        {% if p.buzon_plan %}Hoy: plan {{ p.buzon_plan }} cliente(s){% if p.extras_hoy.cliente %} + {{ p.extras_hoy.cliente }} extra{% endif %}{% if p.asistentes_plan is not none %} · {{ p.asistentes_plan }} asistente(s){% if p.extras_hoy.asistente %} + {{ p.extras_hoy.asistente }} extra{% endif %}{% endif %}.{% endif %}</span></header>
+    {% if p.complementos %}
+    <div class="tabla-wrap"><table class="tabla">
+      <thead><tr><th>Complemento</th><th>Cantidad</th><th>Desde</th><th>Hasta</th><th>Cobrado</th><th>Origen</th><th></th></tr></thead>
+      <tbody>
+      {% for f in p.complementos %}
+        <tr{% if f.anulado_en %} style="opacity:.55;text-decoration:line-through"{% endif %}>
+          <td><b>{{ f.nombre_plural }}</b>{% if f.al_dia %} <span style="color:var(--lv-gratis)">al día</span>{% endif %}</td>
+          <td class="mono">{{ f.cantidad }}</td><td class="mono">{{ d(f.inicio) }}</td><td class="mono">{{ d(f.vence) }}</td>
+          <td class="mono">S/ {{ f.precio_cobrado }}</td>
+          <td>{{ "con el plan" if f.origen == "con_plan" else "manual" }}{% if f.nota %}<br><span style="color:var(--muted)">{{ f.nota }}</span>{% endif %}</td>
+          <td style="text-decoration:none">{% if f.anulado_en %}Anulado el {{ d(f.anulado_en) }}{% if f.anulado_motivo %}: {{ f.anulado_motivo }}{% endif %}
+            {% else %}<form method="post" action="/panel/suscripciones/complemento-anular" class="ver-acciones" style="gap:4px"
+                  onsubmit="return confirm('¿Anular este complemento? En alerta.pe baja su límite.')">
+              <input type="hidden" name="dni" value="{{ p.dni }}"><input type="hidden" name="id" value="{{ f.id }}">
+              <input name="motivo" maxlength="200" placeholder="Motivo" required style="width:10em" aria-label="Motivo de la anulación">
+              <button class="btn-ver" type="submit">Anular</button></form>{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% endif %}
+    {% if p.catalogo %}
+    <form class="panel-cuerpo" method="post" action="/panel/suscripciones/complemento" id="fComplemento">
+      <input type="hidden" name="dni" value="{{ p.dni }}">
+      <div class="ver-acciones">
+        <div class="campo"><label for="cx-tipo">Activar complemento</label>
+          <select id="cx-tipo" name="complemento" required>{% for c in p.catalogo %}<option value="{{ c.codigo }}">{{ c.nombre_plural }} (S/ {{ c.precio_mensual }} al mes c/u)</option>{% endfor %}</select></div>
+        <div class="campo"><label for="cx-n">Cantidad</label>
+          <input id="cx-n" name="cantidad" inputmode="numeric" maxlength="3" value="1" required style="width:5em"></div>
+        <div class="campo"><label for="cx-vence">Vence el</label>
+          <input id="cx-vence" name="vence" type="date" min="{{ hoy.isoformat() }}"{% if p.plan.vence %} value="{{ p.plan.vence.isoformat() }}"{% endif %} required></div>
+        <div class="campo"><label for="cx-cobrado">Monto cobrado (S/)</label>
+          <input id="cx-cobrado" name="precio_cobrado" inputmode="decimal" maxlength="9" style="width:8em" placeholder="0 = cortesía"></div>
+        <div class="campo" style="flex:1 1 12em"><label for="cx-nota">Nota</label><input id="cx-nota" name="nota" maxlength="300" autocomplete="off"></div>
+      </div>
+      <p class="nota" style="margin:0">Empieza hoy y vale hasta la fecha que pongas (más los días de gracia). Solo tiene efecto mientras el socio tenga un plan con buzón vigente. El monto no se calcula solo: anota lo que cobraste.</p>
+      <div><button class="btn-ver" type="submit">Activar complemento →</button></div>
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
 
   <section class="panel" aria-label="Historial" style="margin-bottom:12px">
     <header class="panel-cab"><b>Historial</b><span>{{ p.historial|length }} periodo(s). Anular no borra: el periodo queda aquí, tachado.</span></header>

@@ -10,6 +10,10 @@
     } catch (e) { /* sin permiso para el portapapeles: el numero ya esta a la vista */ }
   }));
 
+  // Complementos: al cambiar una cantidad se vuelve a pedir la página y el servidor recalcula el total.
+  const fx = document.getElementById("extras");
+  if (fx) fx.addEventListener("change", () => { fx.requestSubmit ? fx.requestSubmit() : fx.submit(); });
+
   const f = document.getElementById("pagoForm");
   if (!f) return;
   const msg = document.getElementById("pagoMsg"), btn = f.querySelector(".pago-enviar"), texto = btn.textContent;
@@ -23,7 +27,9 @@
     msg.textContent = "";
     try {
       const r = await fetch("/api/club/pago", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: f.dataset.plan, periodo: f.dataset.periodo || "mensual", medio: d.get("medio") || "", titular: d.get("titular") || "" }) });
+        body: JSON.stringify({ plan: f.dataset.plan, periodo: f.dataset.periodo || "mensual", medio: d.get("medio") || "", titular: d.get("titular") || "",
+          // complementos pagados con el plan: las cantidades con las que el servidor calculó el total de esta página
+          extras: { clientes: f.dataset.clientes || "0", asistentes: f.dataset.asistentes || "0" } }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.error || f.dataset.falla);
       // Activado: a "Mi plan" con la celebracion. Si no, la misma pagina ya muestra el aviso recibido.

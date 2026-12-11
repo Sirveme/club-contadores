@@ -138,11 +138,21 @@ async def estado_de(persona_id) -> dict | None:
         return None
     mi = await suscripciones.plan_de(persona_id)
     con_plan = mi["estado"] != "sin_plan"
-    clientes = suscripciones.clientes_buzon(await suscripciones._contexto(), mi["codigo"]) if con_plan else 0
-    return {"persona": str(persona_id), "dni": dni.strip(), "plan": mi["codigo"] if con_plan else "gratis",
-            "plan_nombre": mi["nombre"] if con_plan else "Gratis", "clientes": int(clientes),
-            "vence_el": mi["vence"].isoformat() if con_plan and mi["vence"] else None,
-            "gracia_hasta": mi["gracia_hasta"].isoformat() if con_plan and mi["gracia_hasta"] else None}
+    ctx = await suscripciones._contexto()
+    clientes = suscripciones.clientes_buzon(ctx, mi["codigo"]) if con_plan else 0
+    estado = {"persona": str(persona_id), "dni": dni.strip(), "plan": mi["codigo"] if con_plan else "gratis",
+              "plan_nombre": mi["nombre"] if con_plan else "Gratis", "clientes": int(clientes),
+              "vence_el": mi["vence"].isoformat() if con_plan and mi["vence"] else None,
+              "gracia_hasta": mi["gracia_hasta"].isoformat() if con_plan and mi["gracia_hasta"] else None}
+    # Asistentes que incluye el plan (solo si el Club ya tiene ese límite cargado) y complementos
+    # comprados, cada uno con sus fechas (app/complementos.py). Un alerta.pe anterior ignora ambos campos.
+    asistentes = suscripciones.asistentes_buzon(ctx, mi["codigo"] if con_plan else "gratis")
+    if asistentes is not None:
+        estado["asistentes"] = int(asistentes) if con_plan else 0
+    from . import complementos
+    if await complementos.disponible():
+        estado["extras"] = await complementos.para_alerta(persona_id, suscripciones.hoy_lima(), ctx["gracia"])
+    return estado
 
 
 async def vinculo_de(persona_id) -> dict | None:

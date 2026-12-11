@@ -3,9 +3,10 @@
 El plan del Club fija cuántos RUC (clientes del buzón) puede vigilar el estudio del socio en alerta.pe.
 Código: `app/alerta.py` (Club) y `cupos.py` + `webapp/routers/club_cupo.py` (alerta.pe).
 
-- Rama del Club: `alerta-integracion` (para subir: `deploy-planes-18`).
-- Ramas de alerta.pe: `feat/club-cupo` (sobre `feat/scrape-subproceso`) y `feat/club-cupo-main`
-  (los mismos commits sobre `origin/main`, sin los 2 commits del worker).
+- Rama del Club: `alerta-complementos` (para subir: `deploy-planes-20`).
+- Ramas de alerta.pe: `feat/club-asistentes` (sobre `feat/scrape-subproceso`) y
+  `feat/club-asistentes-main` (los mismos commits sobre `origin/main`, sin los 2 commits del worker).
+- Asistentes y complementos (clientes y asistentes extra): sección propia más abajo.
 
 ## Cómo funciona, en corto
 
@@ -28,6 +29,7 @@ Código: `app/alerta.py` (Club) y `cupos.py` + `webapp/routers/club_cupo.py` (al
 | `PAUSA_CUPO_ACTIVA` | alerta.pe **web y worker** | `0` (defecto) o `1` | `0` = modo sombra: registra qué pausaría, sin pausar. `1` = pausa de verdad. |
 | `TRIAL_DIAS` | alerta.pe web | `15` (defecto) | Días de prueba del contador nuevo. |
 | `CUPO_PRUEBA_RUCS` | alerta.pe web y worker | `50` (defecto) | RUC durante la prueba. |
+| `PRUEBA_ASISTENTES` | alerta.pe web | `7` (defecto) | Asistentes durante la prueba. |
 | `TRIAL_AVISO_DIAS` | alerta.pe web y worker | `3` (defecto) | Aviso antes del fin de la prueba. |
 | `CUPO_BORRAR_CLAVE_DIAS` | alerta.pe worker | `90` (defecto) | Días de pausa tras los que se borra la Clave SOL guardada. |
 | `CUPO_AVISO_CLAVE_DIAS` | alerta.pe worker | `7` (defecto) | Aviso previo a ese borrado. |
@@ -69,11 +71,13 @@ Agrega columnas vacías y la tabla `cupo_eventos`. No modifica ninguna fila.
    antes: `railway link` y elige el proyecto ALERTAS.PE).
 3. Aplica: `railway run -s alertape-web python migrar_club_cupo.py`
 4. Debe terminar con: `OK. Estudios gestionados: 0 · RUC pausados por cupo: 0`.
+5. Comprueba con `--ver` otra vez: `estudios_contables: 13 de 13 columnas ya existen` (las dos
+   últimas son las de asistentes y complementos).
 
 Va **antes** del deploy: el código nuevo lee esas columnas.
 
 ### 2. Deploy de alerta.pe, sin `CLUB_ALERTA_KEY`
-1. Sube la rama: `git push origin feat/club-cupo-main` (solo la integración) o `feat/club-cupo`
+1. Sube la rama: `git push origin feat/club-asistentes-main` (solo la integración) o `feat/club-asistentes`
    (con los 2 commits del worker).
 2. En GitHub (Sirveme/alerta): **Pull requests → New pull request**, base `main`, compara tu rama,
    **Create pull request → Merge pull request → Confirm merge**.
@@ -83,10 +87,15 @@ Va **antes** del deploy: el código nuevo lee esas columnas.
 5. Comprueba que nada cambió: entra a tu cartera y a `/interno/salud`. En `/interno/cupos` debe decir
    «sin llave (endpoints en 404)» y «MODO SOMBRA».
 
-### 3. `alter_v25` del Club
+### 3. `alter_v25` y `alter_v26` del Club
 1. PGAdmin → base del Club → **Query Tool**.
 2. Abre `sql/alter_v25_alerta.sql`, **Execute** (F5). Solo crea 4 tablas nuevas y una secuencia.
 3. La última consulta debe mostrar `vinculos 0, codigos 0, avisos_pendientes 0`.
+4. Abre `sql/alter_v26_complementos.sql`, **Execute** (F5). Crea 2 tablas (complementos) y una
+   columna vacía en los avisos de pago.
+5. La última consulta debe mostrar `catalogo 2, comprados 0, avisos_con_complementos 0`.
+
+Todavía NO corras `sql/asistentes_por_plan.sql`: es el interruptor del límite de asistentes (paso 9).
 
 ### 4. Variables en los dos Railway
 Con la llave en el portapapeles (ver arriba):
@@ -106,15 +115,18 @@ Con la llave en el portapapeles (ver arriba):
 no se rompe nada (solo el worker deshace pausas), pero el comportamiento sería confuso.
 
 ### 5. Deploy del Club
-Este push sube juntas las entregas 16, 17, 18 y 19 (el `main` de GitHub está en la 15). Antes de
-hacerlo, en PGAdmin deben estar corridos, además del `alter_v25` del paso 3:
+Este push sube juntas las entregas 16 a 20 (el `main` de GitHub está en la 15). Antes de
+hacerlo, en PGAdmin deben estar corridos, además de los dos del paso 3:
 `sql/alter_v24_bienvenida_ideas_embudo.sql`, `sql/plan_anual.sql` y los UPDATE sueltos de las
 entregas 16 y 17 (oferta hasta el 31 de diciembre, buzón de 10 / 20 / 50 clientes y titular del pago).
 ```
-git push https://github.com/Sirveme/club-contadores.git deploy-planes-19:main
+git push https://github.com/Sirveme/club-contadores.git deploy-planes-20:main
 ```
-Espera el deploy en Railway. Comprueba: `https://alerta.pe/club/conectar` ya **no** da 404
-(muestra «Este enlace se abre desde Mi plan del Club»).
+Espera el deploy en Railway. Comprueba:
+- `https://alerta.pe/club/conectar` ya **no** da 404 (muestra «Este enlace se abre desde Mi plan del Club»);
+- en el Club, la pantalla de pago de un plan (`/plan/p5`) muestra «Suma a tu plan» con las dos
+  cantidades en 0 y el monto de siempre;
+- en `/panel/suscripciones`, la ficha de un socio con plan muestra la sección «Complementos».
 
 ### 6. Ensayo con la cuenta de prueba
 1. En el Club, con una cuenta de prueba que tenga plan (S/ 5 o más), abre `/mi-plan`. Debe verse
@@ -145,6 +157,27 @@ push y no se borra ninguna clave. Lo único que ya rige es el tope para **agrega
 3. En el siguiente ciclo del worker (minutos), `/interno/cupos` dice «ACTIVA» y los «pausaría» pasan a
    «pausado». Los dueños reciben un push y ven el banner en su cartera.
 
+### 9. Límite de asistentes (independiente de los pasos 7 y 8)
+1. PGAdmin → `sql/asistentes_por_plan.sql`, **Execute**. Debe mostrar `gratis 0, p15 4, p5 2, p55 7`.
+2. En un minuto el Club empieza a mandar `asistentes` en cada aviso; a todos los conectados les llega
+   en el aviso diario (o antes, al activar o renovar).
+3. Comprueba en `https://alerta.pe/interno/cupos`: la columna «Asistentes» de los conectados pasa de
+   «sin límite» a «N / 2» (o 4, o 7). En `/mi-plan` del Club: «Tu plan incluye 2 asistentes para tu buzón».
+4. Desde ahí, alerta.pe bloquea las invitaciones nuevas por encima del límite. A los asistentes que ya
+   están no se les toca, y los estudios de siempre siguen sin límite.
+
+### 10. Ensayo de complementos con la cuenta de prueba
+1. En el Club, entra a `/plan/p5`, pon 1 cliente extra: el total pasa a S/ 6. Paga y avisa «Ya pagué».
+2. En `/panel/suscripciones`, su ficha muestra el complemento «con el plan», con las mismas fechas.
+3. En `/interno/cupos` de alerta.pe, «Extras hoy» muestra `+1 cl.` (si era una renovación, recién
+   desde que empieza el periodo nuevo).
+4. Prueba el suelto: en la ficha, «Activar complemento» con fecha de vencimiento; en segundos sube el
+   límite en alerta.pe. «Anular» lo baja.
+
+### 11. Texto de la portada (solo con los textos aprobados)
+PGAdmin → `sql/asistentes_textos_planes.sql`. La tarjeta del buzón de cada plan pasa a decir
+«…de 10 clientes, con 2 asistentes…». Va después del paso 9 (usa ese número).
+
 ## Reversa
 
 De lo más suave a lo más fuerte. Cada nivel incluye los anteriores.
@@ -154,6 +187,8 @@ De lo más suave a lo más fuerte. Cada nivel incluye los anteriores.
 | Las pausas | `PAUSA_CUPO_ACTIVA` = `0` en **alertape-worker** (y en web) → Deploy | En el siguiente ciclo el worker reactiva todo lo pausado y vuelve al modo sombra. |
 | La integración | Quita `CLUB_ALERTA_KEY` del Club y de alertape-web → Deploy | Endpoints en 404, el botón desaparece, el panel vuelve a la anotación a mano. Los estudios ya vinculados conservan su último cupo. |
 | La conexión de un estudio (desconectarlo; no hay pantalla, es por SQL) | En la base de alerta.pe, para ese estudio: `UPDATE estudios_contables SET max_contribuyentes = COALESCE(max_previo_cupo, 50), cupo_origen = NULL, club_persona_id = NULL WHERE id = '…';` y en el Club `DELETE FROM club_alerta_vinculo WHERE persona_id = '…';` | Vuelve a ser un estudio de siempre. Hazlo con la pausa apagada, para que no quede nada pausado. |
+| El límite de asistentes | PGAdmin: `sql/asistentes_textos_planes_reversa.sql` (si corriste el paso 11) y luego `sql/asistentes_por_plan_reversa.sql` | El Club deja de mandar `asistentes`; en el siguiente aviso alerta.pe vuelve a no tener límite de asistentes. |
+| Los complementos | PGAdmin: `sql/alter_v26_complementos_reversa.sql` (borra los complementos comprados: mira antes cuántos hay) | La pantalla de pago deja de ofrecerlos y alerta.pe deja de recibirlos. Los planes no se tocan. |
 | El código del Club | `git push … deploy-planes-17:main --force-with-lease` (o revertir el commit) | Vuelve la versión anterior. Las tablas de `alter_v25` no molestan. |
 | Las tablas del Club | PGAdmin: `sql/alter_v25_alerta_reversa.sql` (después de quitar la llave) | Borra vínculos, códigos y cola. |
 | El código de alerta.pe | Revertir el merge en GitHub (**Revert** en el PR) y esperar el deploy | Vuelve el código anterior. **Hazlo antes de revertir la migración.** |
@@ -193,6 +228,30 @@ Estudio» va a `/contadores`. La oferta al empresario no cambió.
 | Mi cuenta (acción principal) y `/pagar` | «Activar mi plan · S/35» | en estudios gestionados: «Ver el límite de mi plan»; `/pagar` lleva a `/limite` |
 | Worker: ciclo de fondo, pedidos manuales y `run_scraper.py` | leían todo lo ACTIVO | no leen los pausados; el latido cuenta solo lo que se lee |
 
+## Asistentes y complementos
+
+- **Asistentes por plan** (`club_plan_limite`, clave `buzon_asistentes`): Gratis 0 · S/ 5: 2 · S/ 15: 4 ·
+  S/ 55: 7. Viajan en el aviso junto a `clientes`. Mientras `sql/asistentes_por_plan.sql` no se corra, el
+  Club no manda el dato y alerta.pe no pone límite.
+- **Qué hace alerta.pe con el límite**: solo bloquea invitaciones nuevas (al invitar y al aceptar). Cuentan
+  los asistentes vigentes y las invitaciones pendientes sin caducar. Si el límite baja, a los que ya están
+  no se les toca. Estudios de siempre: sin límite. Contador nuevo en prueba: `PRUEBA_ASISTENTES` (7).
+- **Complementos** (`app/complementos.py`, `sql/alter_v26_complementos.sql`): cliente extra S/ 1 al mes o
+  S/ 10 al año; asistente extra S/ 5 al mes o S/ 50 al año. Se pagan junto con el alta o la renovación, en
+  un solo monto que calcula el servidor (`/plan/p5?clientes=3&asistentes=1`), y llevan las mismas fechas de
+  ese periodo. Los sueltos los activa el administrador en la ficha del socio («Activar complemento»), con
+  la fecha de vencimiento que él ponga. Cada uno vence con su periodo, sin prorrata, y tiene los mismos
+  días de gracia que el plan. Solo valen mientras hay un plan con buzón vigente o en gracia.
+- **Cómo viajan**: el aviso lleva `extras`, una lista `{tipo, cantidad, desde, hasta}`. alerta.pe los suma
+  día a día con esas fechas, aunque un aviso se pierda.
+- **Cobro**: `app/pagook.py` no cambió. `pagos.py` busca el pago por el total (plan + complementos); el
+  periodo del plan guarda su parte y cada complemento la suya. Si el registro de los complementos fallara
+  después de activar el plan, el panel lo avisa arriba («Complementos pagados sin activar»).
+- **Push a asistentes**: en los estudios cuyo límite maneja el Club, un asistente con RUC o grupos
+  asignados recibe solo esos; sin asignaciones, todos. El dueño y los estudios de siempre no cambian.
+- **Sin pantalla todavía**: anular una invitación pendiente (caduca sola a los 7 días) y retirar a un
+  asistente (en la base: `UPDATE accesos SET vigencia_fin = current_date - 1 WHERE id = '…'`).
+
 ## Palabras y fechas
 
 - **Palabras.** En el código y en la base se dice «cupo» y «vinculado». En todo lo que lee el contador
@@ -225,6 +284,14 @@ Estudio» va a `/contadores`. La oferta al empresario no cambió.
   límite de tu plan, conservamos sus datos cifrados. Si pasan 90 días sin reactivarlo, borramos la
   clave SOL guardada, y te avisamos 7 días antes.» Se muestra en `/limite` cuando hay RUC en pausa
   (los días salen de `CUPO_BORRAR_CLAVE_DIAS` y `CUPO_AVISO_CLAVE_DIAS`).
+
+## Decisiones tomadas sobre asistentes y complementos (2026-12-11)
+
+- Asistentes incluidos: Gratis 0, S/ 5: 2, S/ 15: 4, S/ 55: 7.
+- Si el límite baja, solo se bloquean altas nuevas. Las invitaciones pendientes sin caducar cuentan.
+- Los extras vencen con su propio periodo, sin prorrata, y se compran solo con el alta o la renovación;
+  los sueltos, a mano desde el panel con fecha de vencimiento.
+- El push al asistente respeta sus asignaciones (solo en estudios gestionados por el Club).
 
 ## Pendiente
 

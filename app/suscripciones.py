@@ -386,6 +386,17 @@ def clientes_buzon(ctx: dict, codigo: str) -> int:
     return int(planes.limites_de(ctx["datos"], codigo).get("buzon_clientes") or 0)
 
 
+def asistentes_buzon(ctx: dict, codigo: str) -> int | None:
+    """Asistentes del buzón que incluye un plan. None = el Club aún no tiene ese límite cargado
+    (sql/asistentes_por_plan.sql): no se le manda a alerta.pe y allá no hay límite."""
+    datos = ctx["datos"]
+    if not any("buzon_asistentes" in v for v in datos.get("limites", {}).values()):
+        return None
+    if not any(h["herramienta"] == "buzon" for h in planes.herramientas_de(datos, codigo)):
+        return 0
+    return int(planes.limites_de(datos, codigo).get("buzon_asistentes") or 0)
+
+
 async def tablero() -> dict:
     """Para el panel: socios con plan (vigente o en gracia), los que vencen pronto con su mensaje de
     WhatsApp ya redactado, y el buzon por activar o por retirar."""

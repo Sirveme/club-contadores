@@ -19,7 +19,7 @@ import asyncpg
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from . import alerta, club, db, identidad, pagos, planes
+from . import alerta, club, complementos, db, identidad, pagos, planes
 from . import suscripciones as S
 from .panel_llaves import NO_CACHE, _mismo_sitio
 
@@ -76,6 +76,17 @@ async def _persona(dni: str) -> dict | None:
     if sol and ctx["cfg"].get("_pagook") == "1":                 # si el cobro automatico ya reclamo el pago en PagoOK
         sol["pagook_pago_id"] = await db._pool.fetchval(
             "SELECT pagook_pago_id FROM club_pago_solicitud WHERE id = $1", sol["id"])
+    # Complementos (app/complementos.py): los que tiene, los que valen hoy y el catálogo para activar uno a mano.
+    p["catalogo"] = await complementos.catalogo()
+    p["complementos"] = [{**f, "al_dia": not f["anulado_en"] and f["inicio"] <= hoy <= f["vence"]}
+                         for f in await complementos.filas_de(p["id"], todas=True)]
+    p["extras_hoy"] = complementos.vigentes_de(p["complementos"], hoy, ctx["gracia"])
+    p["asistentes_plan"] = S.asistentes_buzon(ctx, p["plan"]["codigo"]) if p["plan"]["estado"] != "sin_plan" else None
+    if sol:
+        # Complementos que avisó haber pagado junto con el plan: al activar se registran con las mismas fechas.
+        pedido = await complementos.de_solicitud(sol["id"])
+        det = complementos.detalle(await complementos.catalogo(solo_activos=False), pedido, sol.get("meses") or 1) if pedido else []
+        sol["extras_txt"] = (f"{complementos.resumen(det)} (S/ {planes._num(complementos.total(det))})" if det else "")
     if sol:
         m = sol["pagado_aprox"].astimezone(planes.LIMA)
         p["pago"] = {**sol, "plan_nombre": nombres.get(sol["plan_codigo"], sol["plan_codigo"]),
@@ -103,6 +114,7 @@ async def _pagina(request: Request, dni: str = "", aviso: str = "", error: str =
         "alerta": await alerta.para_panel() if listo else None,
         "persona_alerta": (await alerta.uso_de([persona["id"]])).get(str(persona["id"])) if persona and listo else None,
         "pagos": await pagos.pendientes() if listo else [],
+        "extras_sin_activar": await complementos.pagados_sin_activar() if listo else [],
         "pagos_listo": (await planes.cargar())["config"].get("_pagos") == "1",
         "aviso": aviso[:200], "error": error[:200], "canales": S.CANALES, "meses_max": S.MESES_MAX,
         "hoy": S.hoy_lima(), "fecha": S.fecha_larga}, headers=NO_CACHE)
@@ -169,6 +181,17 @@ async def activar(request: Request):
             errores.append(f"El campo «{k}» admite hasta {n} caracteres.")
     if canal != "cortesia" and not errores and not pagado:
         errores.append("Anota la fecha del pago.")
+    # Si su aviso "Ya pagué" traía complementos (pagados junto con el plan), se activan con las mismas fechas
+    # y el monto se reparte: al plan le queda lo cobrado menos lo de los complementos.
+    det_extras = []
+    if not errores and f.get("solicitud_id", "").isdigit():
+        pedido = await complementos.de_solicitud(int(f["solicitud_id"]))
+        if pedido:
+            det_extras = complementos.detalle(await complementos.catalogo(solo_activos=False), pedido, meses)
+            if cobrado < complementos.total(det_extras):
+                errores.append(f"El monto cobrado no cubre los complementos de su aviso (S/ {planes._num(complementos.total(det_extras))}).")
+            else:
+                cobrado -= complementos.total(det_extras)
     if errores:
         return _volver(dni, error=" ".join(errores))
     admin = await identidad.persona_actual(request)
@@ -185,8 +208,20 @@ async def activar(request: Request):
     if f.get("solicitud_id", "").isdigit():
         cerrado = await pagos.marcar(int(f["solicitud_id"]), "activado", admin["id"] if admin else None,
                                      persona_id=p["id"], suscripcion_id=prop["id"])
+    extras_txt = ""
+    if det_extras:
+        try:
+            await complementos.activar(p["id"], det_extras, inicio=prop["inicio"], vence=prop["vence"], meses=meses, origen="con_plan",
+                                       suscripcion_id=prop["id"], canal=canal, pagado_en=pagado, pagador=f.get("pagador", ""),
+                                       nota="Pagado junto con el plan", pagook_pago_id=f.get("pagook_pago_id", ""),
+                                       admin_id=admin["id"] if admin else None)
+            await S._avisar_alerta(p["id"], "complemento")
+            extras_txt = f" Complementos activados: {complementos.resumen(det_extras)}."
+        except Exception:
+            planes.log.exception("panel: plan activado pero no pude registrar sus complementos")
+            extras_txt = " OJO: no se pudieron registrar sus complementos; actívalos abajo, en «Activar complemento»."
     hecho = {"alta": "Plan activado", "renovacion": "Plan renovado", "cambio": "Plan cambiado"}[prop["tipo"]]
-    return _volver(dni, aviso=f"{hecho}: del {S.fecha_larga(prop['inicio'])} al {S.fecha_larga(prop['vence'])}."
+    return _volver(dni, aviso=f"{hecho}: del {S.fecha_larga(prop['inicio'])} al {S.fecha_larga(prop['vence'])}." + extras_txt
                    + (f" Precio congelado: S/ {planes._num(prop['precio_congelado'])} al mes." if prop["precio_congelado"] is not None else "")
                    + (" Su aviso de pago quedó cerrado." if cerrado else ""))
 
@@ -241,3 +276,67 @@ async def buzon(request: Request):
     await S.marcar_buzon(p["id"], int(f["clientes"]), admin["id"] if admin else None, f.get("nota", "")[:LARGOS["nota"]])
     n = int(f["clientes"])
     return _volver(dni, aviso=f"Buzón anotado: {n} cliente(s) activado(s)." if n else "Buzón anotado como retirado.")
+
+
+@router.post(RUTA + "/complemento", response_class=HTMLResponse)
+async def complemento_activar(request: Request):
+    """Activa a mano un complemento suelto (clientes o asistentes extra), con la fecha de vencimiento que
+    ponga el administrador. Empieza hoy. Exige que el socio tenga un plan con buzón vigente o en gracia."""
+    if not _mismo_sitio(request):
+        return HTMLResponse("Acción no permitida.", status_code=403, headers=NO_CACHE)
+    f = await _form(request)
+    dni = identidad.solo_digitos(f.get("dni"))[:8]
+    if not await S.hay_tablas() or not await complementos.disponible():
+        return _volver(dni, error="Faltan las tablas de complementos (sql/alter_v26_complementos.sql).")
+    p = await db._pool.fetchrow("SELECT id FROM personas WHERE dni = $1 AND baja_en IS NULL", dni)
+    if not p:
+        return _volver(dni, error="No encontramos una cuenta con ese DNI.")
+    cat = {c["codigo"]: c for c in await complementos.catalogo(solo_activos=False)}
+    c = cat.get(f.get("complemento", ""))
+    cantidad = int(f["cantidad"]) if f.get("cantidad", "").isdigit() else 0
+    vence, hoy = S.fecha_o_none(f.get("vence")), S.hoy_lima()
+    cobrado = _decimal(f["precio_cobrado"]) if f.get("precio_cobrado") else Decimal(0)
+    errores = []
+    if not c:
+        errores.append("Elige el complemento.")
+    if not 1 <= cantidad <= complementos.CANTIDAD_MAX:
+        errores.append(f"La cantidad va de 1 a {complementos.CANTIDAD_MAX}.")
+    if not vence or vence < hoy:
+        errores.append("La fecha de vencimiento debe ser hoy o posterior.")
+    elif vence > hoy + timedelta(days=366 * 3):
+        errores.append("La fecha de vencimiento no puede pasar de 3 años.")
+    if cobrado is None:
+        errores.append("El monto cobrado es un número con hasta dos decimales (o vacío si es cortesía).")
+    if len(f.get("nota", "")) > LARGOS["nota"]:
+        errores.append(f"La nota admite hasta {LARGOS['nota']} caracteres.")
+    mi = await S.plan_de(p["id"])
+    if mi["estado"] == "sin_plan" or not S.clientes_buzon(await S._contexto(), mi["codigo"]):
+        errores.append("El socio no tiene un plan con buzón vigente: el complemento no tendría efecto.")
+    if errores:
+        return _volver(dni, error=" ".join(errores))
+    admin = await identidad.persona_actual(request)
+    det = [{"codigo": c["codigo"], "tipo": c["tipo"], "cantidad": cantidad,
+            "nombre": c["nombre"] if cantidad == 1 else c["nombre_plural"], "monto": cobrado}]
+    await complementos.activar(p["id"], det, inicio=hoy, vence=vence, meses=None, origen="manual",
+                               nota=f.get("nota", ""), admin_id=admin["id"] if admin else None)
+    await S._avisar_alerta(p["id"], "complemento")
+    return _volver(dni, aviso=f"Complemento activado: {complementos.resumen(det)}, de hoy al {S.fecha_larga(vence)}.")
+
+
+@router.post(RUTA + "/complemento-anular", response_class=HTMLResponse)
+async def complemento_anular(request: Request):
+    if not _mismo_sitio(request):
+        return HTMLResponse("Acción no permitida.", status_code=403, headers=NO_CACHE)
+    f = await _form(request)
+    dni = identidad.solo_digitos(f.get("dni"))[:8]
+    motivo = f.get("motivo", "")[:LARGOS["motivo"]]
+    if not f.get("id", "").isdigit() or not await complementos.disponible():
+        return _volver(dni, error="No encontramos ese complemento.")
+    if len(motivo) < 4:
+        return _volver(dni, error="Escribe el motivo de la anulación (queda en el historial).")
+    admin = await identidad.persona_actual(request)
+    persona_id = await complementos.anular(int(f["id"]), admin["id"] if admin else None, motivo)
+    if persona_id is not None:
+        await S._avisar_alerta(persona_id, "complemento")
+    return _volver(dni, aviso="Complemento anulado. El límite en alerta.pe se recalcula solo." if persona_id is not None else "",
+                   error="" if persona_id is not None else "Ese complemento ya estaba anulado o no existe.")
