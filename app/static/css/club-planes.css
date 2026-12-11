@@ -523,3 +523,8 @@ dialog.salida::backdrop { background: rgb(0 0 0 / .6); }
 .chip-estado.oculta { border-style: dashed; }
 .idea select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--grid); border-radius: .4em; padding: .25em .4em; }
 .portal .muted { color: var(--muted); }
+
+/* Pago: un solo titular para Yape y Plin */
+.pago-titular { display: grid; gap: .25em; padding: .7em .85em; border-radius: .55em; background: var(--cell-2); border: 1px solid var(--grid); }
+.pago-tit-nombre { margin: 0; font: 800 1.12em/1.25 var(--sans); color: var(--fg); }
+.pago-tit-abrev { margin: 0; font-size: .86em; color: var(--muted); }

@@ -5,7 +5,7 @@
 {% block titulo %}{{ tx.completar_tipo if tipo == "completar" else tx.tipo[tipo] }} {{ plan.nombre }} · Club de Contadores{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=15">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=16">
 {% endblock %}
 {% block contenido %}
 <div class="portal pago" id="hoja">
@@ -48,16 +48,21 @@
       <p class="pago-numero"><span class="pago-num">{{ bills[0].numero_txt }}</span>
         <button type="button" class="pago-copiar" data-copiar="{{ bills[0].numero }}" data-ok="{{ tx.copiado }}">{{ tx.copiar }}</button></p>
       {% endif %}
+      {# Una sola caja: el mismo titular para Yape y Plin (nombre completo); si una billetera lo abrevia, se dice cómo. #}
+      {% if not un_numero %}
       <ul class="pago-bills{% if bills|length == 1 %} una{% endif %}">
         {% for b in bills %}
-        <li class="pago-bill">
-          <b class="pago-medio">{{ b.nombre }}</b>
-          {% if not un_numero %}<span class="pago-num">{{ b.numero_txt }}</span>{% endif %}
-          {% if b.titular %}<span class="pago-tit">{{ tx.a_nombre.format(titular=b.titular) }}</span>{% endif %}
-          {% if not un_numero %}<button type="button" class="pago-copiar" data-copiar="{{ b.numero }}" data-ok="{{ tx.copiado }}">{{ tx.copiar }}</button>{% endif %}
-        </li>
+        <li class="pago-bill"><b class="pago-medio">{{ b.nombre }}</b><span class="pago-num">{{ b.numero_txt }}</span>
+          <button type="button" class="pago-copiar" data-copiar="{{ b.numero }}" data-ok="{{ tx.copiado }}">{{ tx.copiar }}</button></li>
         {% endfor %}
       </ul>
+      {% endif %}
+      {% if titular.nombre %}
+      <div class="pago-titular">
+        <p class="pago-tit-nombre">{{ tx.a_nombre.format(titular=titular.nombre) }}</p>
+        {% for billetera, abrev in titular.abreviados %}<p class="pago-tit-abrev">{{ tx.abreviado.format(billetera=billetera, nombre=abrev) }}</p>{% endfor %}
+      </div>
+      {% endif %}
       <ol class="pago-pasos">
         {% for paso in tx.pasos %}<li>{{ paso.format(monto=monto, medios=medios) }}</li>{% endfor %}
       </ol>

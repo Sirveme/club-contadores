@@ -202,6 +202,14 @@ def billeteras(cfg: dict) -> list[dict]:
     return out
 
 
+def titular_pago(cfg: dict, bills: list[dict]) -> dict:
+    """Un solo nombre para todas las billeteras: el completo (pago_titular; si falta, el mas largo de ellas).
+    -> {nombre, abreviados: [(billetera, como la muestra)]} para las que lo abrevian (Yape: 'Duilio C. Restuccia E.')."""
+    completo = (cfg.get("pago_titular") or "").strip() or max((b["titular"] for b in bills), key=len, default="")
+    abreviados = [(b["nombre"], b["titular"]) for b in bills if b["titular"] and b["titular"] != completo]
+    return {"nombre": completo, "abreviados": abreviados}
+
+
 def pago_abierto(cfg: dict) -> bool:
     """True si la pantalla de pago puede atender: interruptor, tabla y al menos una billetera."""
     return PAGO_ABIERTO and cfg.get("_pagos") != "0" and bool(billeteras(cfg))

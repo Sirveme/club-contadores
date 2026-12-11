@@ -69,5 +69,18 @@ class TestCompletar(unittest.TestCase):
         self.assertEqual(of["monto"], Decimal("45.00"))                       # 10 x 5 congelado - 5 pagado
 
 
+
+class TestTitular(unittest.TestCase):
+    BILLS = [{"canal": "yape", "nombre": "Yape", "titular": "Duilio C. Restuccia E."},
+             {"canal": "plin", "nombre": "Plin", "titular": "Duilio César Restuccia Eslava"}]
+
+    def test_un_solo_nombre_y_el_abreviado_de_yape(self):
+        t = planes.titular_pago({"pago_titular": "Duilio César Restuccia Eslava"}, self.BILLS)
+        self.assertEqual(t, {"nombre": "Duilio César Restuccia Eslava", "abreviados": [("Yape", "Duilio C. Restuccia E.")]})
+
+    def test_sin_pago_titular_usa_el_mas_completo(self):
+        self.assertEqual(planes.titular_pago({}, self.BILLS)["nombre"], "Duilio César Restuccia Eslava")
+
+
 if __name__ == "__main__":
     unittest.main()
