@@ -79,3 +79,48 @@
     if (e.target.matches("dialog.quien")) e.target.close();      // clic en el fondo (fuera de la caja)
   });
 })();
+
+/* Mensual / Anual en la cabecera de cada plan de pago: cambia el precio a la vista y a donde llevan los botones
+   del plan (cabecera y barra fija). El monto real lo calcula SIEMPRE el servidor en la pantalla de pago. */
+(() => {
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-periodo-elegir]");
+    if (!b) return;
+    const cab = b.closest(".plan-cab"), sec = b.closest(".plan"), per = b.dataset.periodoElegir;
+    cab.dataset.periodo = per;
+    cab.querySelectorAll("[data-periodo-elegir]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    cab.querySelector(".p-mensual").hidden = per !== "mensual";
+    cab.querySelector(".p-anual").hidden = per !== "anual";
+    sec.querySelectorAll("a[data-anual-href]").forEach(a => {
+      a.href = a.dataset[per + "Href"];
+      a.textContent = a.dataset[per + "Txt"];
+    });
+  });
+})();
+
+/* Embudo: el navegador avisa cuando se ve un plan de pago (una vez por plan y por pagina) y cuando se pulsa su
+   boton de activar. Sin datos personales: el servidor usa el id aleatorio de la cookie club_vid. */
+(() => {
+  const enviar = (evento, plan) => {
+    try {
+      fetch("/api/embudo", { method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
+        body: JSON.stringify({ evento, plan }) }).catch(() => {});
+    } catch (x) { /* nada: medir nunca rompe la pagina */ }
+  };
+  const vistos = new Set();
+  const revisar = () => {
+    const id = document.body.dataset.plan;
+    const sec = id && document.getElementById("plan-" + id);
+    if (!sec || vistos.has(id) || !sec.querySelector("a[data-activar]")) return;   // solo planes de pago
+    vistos.add(id);
+    enviar("ver_plan", id);
+  };
+  if (document.querySelector(".pl-tabs")) {
+    new MutationObserver(revisar).observe(document.body, { attributes: true, attributeFilter: ["data-plan"] });
+    revisar();
+  }
+  document.addEventListener("click", e => {
+    const a = e.target.closest("a[data-activar]");
+    if (a) enviar("click_activar", a.dataset.activar);
+  });
+})();

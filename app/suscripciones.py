@@ -122,6 +122,50 @@ def aviso(e: dict, aviso_dias: int) -> str | None:
     return None
 
 
+def anual_total(mensual: Decimal, lista: Decimal, precio_anual) -> Decimal | None:
+    """Precio de 12 meses (None = el plan no ofrece anual). Con precio congelado, en la misma proporcion:
+    precio_anual x mensual / lista (lista 5, anual 50, congelado 5 -> 50)."""
+    if precio_anual is None or Decimal(precio_anual) <= 0 or Decimal(lista) <= 0:
+        return None
+    return (Decimal(precio_anual) * Decimal(mensual) / Decimal(lista)).quantize(Decimal("0.01"))
+
+
+def total_periodo(mensual: Decimal, lista: Decimal, precio_anual, meses: int) -> Decimal:
+    """Cuanto cuesta un periodo: cada bloque de 12 meses va al precio anual (si el plan lo ofrece)."""
+    anual = anual_total(mensual, lista, precio_anual)
+    if anual is not None and meses % 12 == 0:
+        return anual * (meses // 12)
+    return Decimal(mensual) * meses
+
+
+def oferta_completar(filas: list[dict], orden: dict[str, int], plan: dict | None, hoy: date, ahora: datetime,
+                     gracia_dias: int, horas: int) -> dict | None:
+    """"Completa tu año": quien acaba de activar UN mes de un plan con anual puede pasar a 12 pagando
+    anual - lo ya pagado, durante `horas` desde la activacion (creado_en del periodo). -> oferta o None."""
+    if horas <= 0 or not plan or not filas:
+        return None
+    e = estado(filas, orden, hoy, gracia_dias)
+    if e["estado"] != "vigente" or e["codigo"] != plan["codigo"]:
+        return None
+    ultima = max(filas, key=lambda f: (f["creado_en"], f["id"]))           # la ultima activacion, de cualquier plan
+    if ultima["plan_codigo"] != plan["codigo"] or ultima.get("meses") != 1 or ultima["vence"] != e["vence"]:
+        return None
+    hasta = ultima["creado_en"] + timedelta(hours=horas)
+    if ahora > hasta:
+        return None
+    lista = Decimal(plan["precio_mensual"])
+    mensual = Decimal(ultima["precio_congelado"]) if ultima["precio_congelado"] is not None else lista
+    anual = anual_total(mensual, lista, plan.get("precio_anual"))
+    if anual is None:
+        return None
+    pagado = Decimal(ultima["precio_cobrado"])
+    monto = anual - pagado
+    if monto <= 0:
+        return None
+    return {"plan": plan["codigo"], "meses": 11, "monto": monto, "anual": anual, "pagado": pagado, "hasta": hasta,
+            "inicio": e["vence"], "vence": sumar_meses(ultima["inicio"], 12)}
+
+
 # =============================================================================================
 # LECTURA
 # =============================================================================================
@@ -143,6 +187,7 @@ async def _contexto() -> dict:
     return {"datos": datos, "cfg": cfg, "orden": {p["codigo"]: p["orden"] for p in datos["planes"]},
             "gracia": entero(cfg.get("gracia_dias"), 7), "aviso": entero(cfg.get("aviso_dias"), 7),
             "oferta_hasta": fecha_o_none(cfg.get("oferta_hasta")),
+            "completar_horas": entero(cfg.get("anual_completar_horas"), 24),
             "control": (cfg.get("acceso_por_plan") or "0").strip() == "1"}
 
 
@@ -228,7 +273,49 @@ async def proponer(persona_id, plan: str, meses: int, dia_pago: date | None = No
     cong = precio_congelado(filas, ctx["orden"], plan, lista, dia_pago or hoy, ctx["oferta_hasta"], ctx["gracia"])
     mensual = cong if cong is not None else lista
     return {**per, "plan": plan, "meses": meses, "precio_lista": lista, "precio_congelado": cong,
-            "precio_mensual": mensual, "total": mensual * meses}
+            "precio_mensual": mensual, "total": total_periodo(mensual, lista, p.get("precio_anual"), meses),
+            "anual": anual_total(mensual, lista, p.get("precio_anual"))}
+
+
+async def completar_anual(persona_id) -> dict | None:
+    """La oferta "Completa tu año" de la persona, vigente ahora (o None)."""
+    if not persona_id:
+        return None
+    ctx = await _contexto()
+    filas = await filas_de(persona_id)
+    e = estado(filas, ctx["orden"], hoy_lima(), ctx["gracia"])
+    plan = next((x for x in ctx["datos"]["planes"] if x["codigo"] == e["codigo"]), None)
+    return oferta_completar(filas, ctx["orden"], plan, hoy_lima(), datetime.now(planes.LIMA), ctx["gracia"],
+                            ctx["completar_horas"])
+
+
+# Recordatorio de pago (pagina de bienvenida). Canales que FUNCIONAN hoy: WhatsApp (el panel arma el mensaje
+# y el administrador lo envia desde /panel/suscripciones). No hay envio de correos a los socios: el email
+# no se ofrece hasta que lo haya (la columna queda en false).
+CANALES_RECORDATORIO = ("whatsapp",)
+
+
+async def recordatorio_de(persona_id) -> dict:
+    por_defecto = {"whatsapp": True, "email": False}
+    if db.demo_mode() or db._pool is None or not persona_id:
+        return por_defecto
+    try:
+        r = await db._pool.fetchrow("SELECT whatsapp, email FROM club_recordatorio WHERE persona_id = $1::uuid", str(persona_id))
+    except Exception:                           # tabla sin crear (falta alter_v24)
+        return por_defecto
+    return dict(r) if r else por_defecto
+
+
+async def guardar_recordatorio(persona_id, whatsapp: bool, email: bool) -> bool:
+    try:
+        await db._pool.execute(
+            "INSERT INTO club_recordatorio (persona_id, whatsapp, email) VALUES ($1::uuid, $2, $3) "
+            "ON CONFLICT (persona_id) DO UPDATE SET whatsapp = EXCLUDED.whatsapp, email = EXCLUDED.email, actualizado_en = now()",
+            str(persona_id), bool(whatsapp), bool(email) and "email" in CANALES_RECORDATORIO)
+    except Exception as e:
+        planes.log.error("suscripciones: no pude guardar el recordatorio (%s)", e)
+        return False
+    return True
 
 
 async def activar(persona_id, plan: str, meses: int, *, precio_cobrado: Decimal, canal: str, pagado_en: datetime | None,
@@ -304,6 +391,10 @@ async def tablero() -> dict:
             d["filas"].append({"plan_codigo": r["plan_codigo"], "inicio": r["inicio"], "vence": r["vence"],
                                "precio_congelado": r["precio_congelado"]})
     socios, por_vencer, buzon_activar, buzon_retirar = [], [], [], []
+    try:                                        # quienes pidieron NO recibir el recordatorio por WhatsApp
+        sin_wa = {r["persona_id"] for r in await db._pool.fetch("SELECT persona_id FROM club_recordatorio WHERE NOT whatsapp")}
+    except Exception:                           # tabla sin crear (falta alter_v24): a todos se les recuerda
+        sin_wa = set()
     for d in por_persona.values():
         e = _con_plan(estado(d.pop("filas"), ctx["orden"], hoy, ctx["gracia"]), ctx)
         # "nombre" es el de la persona; el del plan va en "nombre_plan".
@@ -316,7 +407,8 @@ async def tablero() -> dict:
                 for k, v in (("nombre", (d["nombre"] or "").strip().split(" ")[0].title()), ("plan", e["nombre"]),
                              ("fecha", e["vence_txt"]), ("precio", e["precio_renovar_txt"])):
                     msg = msg.replace("{" + k + "}", v)
-                d["wa"] = enlace_whatsapp(d["whatsapp"], msg) if msg else ""
+                d["sin_recordatorio"] = d["persona_id"] in {str(x) for x in sin_wa}
+                d["wa"] = enlace_whatsapp(d["whatsapp"], msg) if msg and not d["sin_recordatorio"] else ""
                 por_vencer.append(d)
         if d["buzon_plan"] > d["buzon_activado"]:
             buzon_activar.append(d)

@@ -1,0 +1,100 @@
+{% extends "club/base.html" %}
+{% set hoja = "ideas" %}
+{# /ideas "Pide una herramienta": sugerencias y votos (app/ideas.py). No se muestra quien sugirio. #}
+{% block titulo %}{{ tx.titulo }} · Club de Contadores{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=15">
+{% endblock %}
+{% block contenido %}
+<div class="portal ideas" id="hoja">
+  <section class="plan pl-p5" style="display:grid;gap:1em">
+    <header class="plan-cab">
+      <h1>{{ tx.titulo }}</h1>
+      <p class="linea">{{ tx.linea }}</p>
+    </header>
+
+    {% if not abierto %}
+    <p class="muro-nota">{{ tx.e_cerrado }}</p>
+    {% else %}
+      {% if s %}
+      <form class="idea-form" id="ideaForm" novalidate>
+        <label for="ideaTit">{{ tx.nueva_t }}</label>
+        <input id="ideaTit" name="titulo" maxlength="120" required placeholder="{{ tx.ph_titulo }}" autocomplete="off">
+        <textarea id="ideaDet" name="detalle" maxlength="600" placeholder="{{ tx.ph_detalle }}" aria-label="{{ tx.ph_detalle }}"></textarea>
+        <button type="submit">{{ tx.enviar }}</button>
+        <p class="idea-msg" id="ideaMsg" role="status" aria-live="polite"></p>
+      </form>
+      {% else %}
+      <p class="muro-nota"><a href="{{ entrar }}">{{ tx.entrar }} →</a></p>
+      {% endif %}
+
+      {% if ideas %}
+      <ol class="ideas-lista">
+        {% for i in ideas %}
+        <li class="idea" data-id="{{ i.id }}">
+          <span class="cuenta" aria-label="{{ tx.voto_1 if i.votos == 1 else tx.votos.format(n=i.votos) }}">{{ i.votos }}</span>
+          <h3>{{ i.titulo }}</h3>
+          {% if i.detalle %}<p>{{ i.detalle }}</p>{% endif %}
+          <div class="pie">
+            <span class="chip-estado {{ i.estado }}">{{ estados[i.estado] }}</span>
+            {% if s %}<button type="button" class="votar" data-votar="{{ i.id }}"{% if i.mio %} disabled{% endif %}>{{ tx.votado if i.mio else tx.votar }}</button>{% endif %}
+            {% if admin %}<select data-estado="{{ i.id }}" aria-label="Estado">
+              {% for k, v in estados.items() %}<option value="{{ k }}"{% if k == i.estado %} selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>{% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="muro-nota">{{ tx.vacio }}</p>
+      {% endif %}
+    {% endif %}
+
+    <p class="muro-enlaces"><a href="{{ inicio }}">← {{ tx.volver }}</a></p>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const TX = {{ {"votado": tx.votado, "votos": tx.votos, "voto_1": tx.voto_1, "falla": tx.e_falla}|tojson }};
+  const post = async (url, body) => {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || TX.falla);
+    return j;
+  };
+  const f = document.getElementById("ideaForm");
+  if (f) f.addEventListener("submit", async e => {
+    e.preventDefault();
+    const msg = document.getElementById("ideaMsg"), b = f.querySelector("button");
+    b.disabled = true;
+    try {
+      const j = await post("/api/ideas", { titulo: f.titulo.value, detalle: f.detalle.value });
+      msg.textContent = j.mensaje;
+      setTimeout(() => location.reload(), 900);
+    } catch (err) { msg.textContent = err.message; b.disabled = false; }
+  });
+  document.addEventListener("click", async e => {
+    const b = e.target.closest("[data-votar]");
+    if (!b || b.disabled) return;
+    b.disabled = true;
+    try {
+      const j = await post(`/api/ideas/${b.dataset.votar}/voto`);
+      b.textContent = TX.votado;
+      const c = b.closest(".idea").querySelector(".cuenta");
+      c.textContent = j.votos;
+      c.setAttribute("aria-label", j.votos === 1 ? TX.voto_1 : TX.votos.replace("{n}", j.votos));
+    } catch (err) { b.disabled = false; alert(err.message); }
+  });
+  document.addEventListener("change", async e => {
+    const s = e.target.closest("[data-estado]");
+    if (!s) return;
+    try { await post(`/api/ideas/${s.dataset.estado}/estado`, { estado: s.value }); location.reload(); }
+    catch (err) { alert(err.message); }
+  });
+})();
+</script>
+{% endblock %}

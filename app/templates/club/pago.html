@@ -2,10 +2,10 @@
 {% set hoja = "pago" %}
 {# "Quiero este plan": monto, Yape y Plin, instrucciones y el aviso "Ya pagué". Montos, numeros y
    titulares salen de la base; los textos, de pagos.TX. El pago lo busca el servidor en PagoOK (app/pagook.py); si no lo encuentra, queda para verificar a mano. #}
-{% block titulo %}{{ tx.tipo[tipo] }} {{ plan.nombre }} · Club de Contadores{% endblock %}
+{% block titulo %}{{ tx.completar_tipo if tipo == "completar" else tx.tipo[tipo] }} {{ plan.nombre }} · Club de Contadores{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=14">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=15">
 {% endblock %}
 {% block contenido %}
 <div class="portal pago" id="hoja">
@@ -24,10 +24,17 @@
     </p>
     {% else %}
     <header class="plan-cab">
-      <p class="antetitulo">{{ tx.tipo[tipo] }}</p>
-      <p class="precio"><b>S/ {{ plan.precio }}</b> {{ al_mes }}</p>
+      <p class="antetitulo">{{ tx.completar_tipo if tipo == "completar" else tx.tipo[tipo] }}</p>
+      {% if selector %}
+      <nav class="periodo" aria-label="{{ tx.mensual }} / {{ tx.anual }}">
+        <a href="{{ selector.mensual.url }}"{% if selector.actual == "mensual" %} aria-current="true"{% endif %}>{{ tx.mensual }}</a>
+        <a href="{{ selector.anual.url }}"{% if selector.actual == "anual" %} aria-current="true"{% endif %}>{{ tx.anual }} <small>{{ selector.anual.ahorras }}</small></a>
+      </nav>
+      {% endif %}
+      <p class="precio"><b>S/ {{ plan.precio }}</b> {{ unidad }}</p>
       <h1>{{ plan.titular }}</h1>
       <p class="linea">{{ cubre }}</p>
+      {% if oferta_hasta %}<p class="muro-nota">{{ tx.completar_hasta.format(hasta=oferta_hasta) }}</p>{% endif %}
     </header>
     {% if congelado %}<p class="muro-nota">{{ congelado }}</p>{% endif %}
     {% if rechazado %}
@@ -56,7 +63,7 @@
       </ol>
     </div>
 
-    <form class="pago-form" id="pagoForm" data-plan="{{ plan.codigo }}" data-enviando="{{ tx.buscando }}" data-falla="{{ tx.e_falla }}" novalidate>
+    <form class="pago-form" id="pagoForm" data-plan="{{ plan.codigo }}" data-periodo="{{ periodo }}" data-enviando="{{ tx.buscando }}" data-falla="{{ tx.e_falla }}" novalidate>
       <h2>{{ tx.ya_pague }}</h2>
       {% if bills|length > 1 %}
       <fieldset class="pago-campo">
@@ -76,12 +83,34 @@
       <p class="pago-despues">{{ tx.despues }}</p>
     </form>
 
+    <p class="pago-sumamos">{{ tx.sumamos }} <a href="/ideas">{{ tx.pide }} →</a></p>
     <p class="muro-enlaces"><a href="{{ inicio }}#plan-{{ plan.codigo }}">← {{ tx.volver }}</a></p>
+
+    {# Al intentar salir (una vez por visita): hasta 3 toques, cada pregunta se salta. Respuesta a medida al final. #}
+    <dialog class="salida" id="salida" aria-labelledby="salidaTit" data-plan="{{ plan.codigo }}"><div class="quien-caja">
+      <form method="dialog" class="quien-x"><button aria-label="{{ tx.s_cerrar }}">×</button></form>
+      <h2 id="salidaTit">{{ tx.s_titulo }}</h2>
+      {% for clave, preg, ops in (("frena", tx.s_frena, tx.s_frena_op), ("clientes", tx.s_clientes, tx.s_clientes_op), ("paga_otras", tx.s_paga, tx.s_paga_op)) %}
+      <fieldset class="paso" data-pregunta="{{ clave }}"{% if not loop.first %} hidden{% endif %} style="border:0;padding:0;margin:0;display:grid;gap:.6em">
+        <p class="paso-n">{{ loop.index }} / 3</p>
+        <legend class="preg">{{ preg }}</legend>
+        <div class="ops">{% for v, t in ops %}<button type="button" data-respuesta="{{ v }}">{{ t }}</button>{% endfor %}</div>
+        <button type="button" class="saltar">{{ tx.s_saltar }}</button>
+      </fieldset>
+      {% endfor %}
+      <div class="final" hidden style="display:grid;gap:.7em">
+        <p>{{ tx.s_gracias }}</p>
+        {% if salida.anual %}<p class="sugerencia" data-si="caro" hidden>{{ tx.s_caro.format(plan=salida.anual.plan, anual=salida.anual.anual, n=salida.anual.n) }}<br>
+          <a href="{{ salida.anual.url }}">{{ tx.s_caro_boton }} →</a></p>{% endif %}
+        {% if salida.grande %}<p class="sugerencia" data-si="31+" hidden>{{ tx.s_grande.format(plan=salida.grande.plan, para=salida.grande.para) }}<br>
+          <a href="{{ salida.grande.url }}">{{ tx.s_grande_boton.format(plan=salida.grande.plan) }} →</a></p>{% endif %}
+      </div>
+    </div></dialog>
     {% endif %}
   </section>
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/club-pago.js?v=2"></script>
+<script src="/static/js/club-pago.js?v=3"></script>
 {% endblock %}

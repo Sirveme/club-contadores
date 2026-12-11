@@ -105,6 +105,28 @@ TEXTOS = {
     "incluye": "Incluye todo lo del plan {plan}",
     "ver_video": "Ver video",
     "ver_en_accion": "Ver en acción",
+    "mensual": "Mensual",
+    "anual": "Anual",
+    "ahorras": "ahorras {n} meses",
+    "al_anio": "al año",
+    "boton_anual": "Activar por S/ {precio} al año",
+    "mira_factura": "Mira una factura",
+    "factura_titulo": "Factura emitida al Colegio",
+    "factura_pie": "Emitida con Facturalo.pro",
+    # Bienvenida (pagina de gracias en /mi-plan)
+    "bienvenido": "Bienvenido",
+    "bienvenido_nombre": "Bienvenido, {nombre}",
+    "plan_activo": "Tu plan {plan} está activo hasta el {fecha}.",
+    "recordamos": "Te recordamos tu pago {dias} días antes de que venza (el {fecha}), por:",
+    "canal_whatsapp": "WhatsApp",
+    "canal_email": "Email",
+    "guardado": "Guardado",
+    "anual_oferta": "Suscríbete 12 meses y ahorras {n} meses.",
+    "anual_completa": "Completa tu año por S/ {monto}",
+    "anual_si": "Sí quiero",
+    "anual_vale": "Vale hasta el {hasta}.",
+    "ideas": "Pide una herramienta",
+    "ideas_linea": "Las más pedidas las desarrollamos y las recibes sin costo adicional.",
     "ver_distrito": "Ver mi distrito",
     "wa_msg": "Hola, quiero el plan {plan} del Club de Contadores.",
     "wa_renovar": "Hola, quiero renovar mi plan {plan} del Club de Contadores.",
@@ -318,11 +340,12 @@ def armar_portal(datos: dict, iconos: dict, *, nn_url: str, con_sesion: bool, en
             if url and reg.get("cuenta") and not con_sesion:
                 url = entrar                     # el boton dice lo mismo; sin sesion pasa primero por el ingreso
             demo = reg.get("demo", "") if _verificador_abierto() else ""
+            nueva = bool(url) and url != entrar                     # herramienta: pestaña nueva; el ingreso, no
             video = h["video"].strip()
             tarjetas.append({
                 "herramienta": h["herramienta"], "propia": h["propia"], "titulo": fmt(h["titulo"]),
                 "beneficio": fmt(h["beneficio"]), "nota": fmt(h["nota"]),
-                "url": url if boton else "", "boton": boton, "externa": url.startswith("http"), "demo": demo,
+                "url": url if boton else "", "boton": boton, "externa": url.startswith("http"), "demo": demo, "nueva": nueva,
                 "imagen": h["imagen"].strip() if _medio(h["imagen"].strip(), (".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif")) else "",
                 "video": video if _medio(video, (".mp4", ".webm")) else "",          # se reproduce en la tarjeta
                 "video_enlace": video if enlace_ok(video) and not _medio(video, (".mp4", ".webm")) else "",
@@ -343,8 +366,14 @@ def armar_portal(datos: dict, iconos: dict, *, nn_url: str, con_sesion: bool, en
         if de_pago and orden_mio is not None and p["orden"] <= orden_mio:
             mio = p["orden"] == orden_mio
             boton, destino = TEXTOS["tu_plan" if mio else "ya_incluido"], "/mi-plan"
+        # Anual (12 meses = precio_anual): solo donde el boton lleva a la pantalla de pago.
+        anual = None
+        if de_pago and destino.startswith("/plan/") and p.get("precio_anual") and float(p["precio_anual"]) > 0:
+            pa = _num(p["precio_anual"])
+            anual = {"precio": pa, "destino": f"{destino}?periodo=anual", "boton": TEXTOS["boton_anual"].format(precio=pa),
+                     "ahorras": TEXTOS["ahorras"].format(n=int(round(12 - float(p["precio_anual"]) / float(p["precio_mensual"]))))}
         planes.append({
-            "codigo": p["codigo"], "orden": p["orden"], "nombre": nombre, "para_que": p["para_que"], "de_pago": de_pago,
+            "codigo": p["codigo"], "orden": p["orden"], "anual": anual, "nombre": nombre, "para_que": p["para_que"], "de_pago": de_pago,
             "precio": valores["precio"], "titular": fmt(p["titular"]), "linea": fmt(p["linea"]), "mio": mio,
             "boton": boton, "destino": destino, "externo": destino.startswith("http"),
             "tarjetas": tarjetas,

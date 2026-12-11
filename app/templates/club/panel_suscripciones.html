@@ -104,7 +104,7 @@
       <input type="hidden" name="dni" value="{{ p.dni }}">
       {% if p.pago %}
       <input type="hidden" name="solicitud_id" value="{{ p.pago.id }}">
-      <div class="msg info"><b>Avisó un pago:</b> plan {{ p.pago.plan_nombre }} · S/ {{ p.pago.monto_txt }} por {{ p.pago.medio }} ·
+      <div class="msg info"><b>Avisó un pago:</b> plan {{ p.pago.plan_nombre }}{% if p.pago.meses and p.pago.meses > 1 %} · {{ p.pago.meses }} meses{% endif %} · S/ {{ p.pago.monto_txt }} por {{ p.pago.medio }} ·
         titular <b>{{ p.pago.pagador }}</b> · {{ p.pago.cuando }}. El formulario ya trae esos datos: verifica el pago en tu billetera
         antes de activar. Al activar, su aviso queda cerrado.</div>
       {% endif %}
@@ -125,9 +125,9 @@
       </table></div>
       <div class="ver-acciones">
         <div class="campo"><label for="meses">Meses</label>
-          <input id="meses" name="meses" inputmode="numeric" maxlength="2" value="1" required style="width:5em"></div>
+          <input id="meses" name="meses" inputmode="numeric" maxlength="2" value="{{ p.pago.meses if p.pago else 1 }}" required style="width:5em"></div>
         <div class="campo"><label for="cobrado">Monto cobrado (S/)</label>
-          <input id="cobrado" name="precio_cobrado" inputmode="decimal" maxlength="9" style="width:8em" placeholder="precio × meses"></div>
+          <input id="cobrado" name="precio_cobrado" inputmode="decimal" maxlength="9" style="width:8em" placeholder="precio × meses"{% if p.pago %} value="{{ p.pago.monto_txt }}"{% endif %}></div>
         <div class="campo"><label for="canal">Medio</label>
           <select id="canal" name="canal" required>{% for c in canales %}<option value="{{ c }}"{% if p.pago and p.pago.canal == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
         <div class="campo"><label for="pfecha">Fecha del pago</label>
@@ -186,7 +186,7 @@
           <td class="mono">{{ d(x.vence) }}</td>
           <td class="mono"{% if x.estado == "gracia" %} style="color:var(--warn)"{% endif %}>{{ x.dias if x.estado == "vigente" else "venció hace " ~ (-x.dias) }}</td>
           <td class="mono">S/ {{ x.precio_renovar_txt }}{% if x.congelado %} ❄{% endif %}</td>
-          <td>{% if x.wa %}<a href="{{ x.wa }}" target="_blank" rel="noopener">WhatsApp ↗</a>{% else %}sin WhatsApp{% endif %}</td>
+          <td>{% if x.wa %}<a href="{{ x.wa }}" target="_blank" rel="noopener">WhatsApp ↗</a>{% elif x.sin_recordatorio %}pidió no recibir recordatorio{% else %}sin WhatsApp{% endif %}</td>
           <td>{{ abrir(x) }}</td></tr>
       {% endfor %}
       </tbody>

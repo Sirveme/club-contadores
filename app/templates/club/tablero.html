@@ -6,7 +6,7 @@
 {% block titulo %}Club de Contadores · Nuevos Negocios{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=14">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=15">
 {% endblock %}
 
 {% block barra %}
@@ -39,9 +39,10 @@
     {% if it.video %}<video class="medio" controls preload="none" playsinline{% if it.imagen %} poster="{{ it.imagen }}"{% endif %} src="{{ it.video }}"></video>
     {% elif it.imagen %}<img class="medio" src="{{ it.imagen }}" alt="" loading="lazy">{% endif %}
     {% if it.url or it.video_enlace or it.demo %}<p class="acciones">
-      {% if it.url %}<a class="accion" href="{{ it.url }}"{% if it.externa %} target="_blank" rel="noopener"{% endif %}>{{ it.boton }} <i>{{ "↗" if it.externa else "→" }}</i></a>{% endif %}
-      {% if it.demo %}<a class="accion sec demo" href="{{ it.demo }}">▶ {{ tx.ver_en_accion }}</a>{% endif %}
-      {% if it.video_enlace %}<a class="accion sec" href="{{ it.video_enlace }}" target="_blank" rel="noopener">▶ {{ tx.ver_video }}</a>{% endif %}
+      {# Herramientas en pestaña nueva; el ingreso (sin sesion) no. #}
+      {% if it.url %}<a class="accion" href="{{ it.url }}"{% if it.nueva %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ it.boton }} <i>{{ "↗" if it.externa else "→" }}</i></a>{% endif %}
+      {% if it.demo %}<a class="accion sec demo" href="{{ it.demo }}" target="_blank" rel="noopener noreferrer">▶ {{ tx.ver_en_accion }}</a>{% endif %}
+      {% if it.video_enlace %}<a class="accion sec" href="{{ it.video_enlace }}" target="_blank" rel="noopener noreferrer">▶ {{ tx.ver_video }}</a>{% endif %}
     </p>{% endif %}
   </div>
 </li>
@@ -49,13 +50,15 @@
 
 {# El boton principal del plan. Va en la cabecera del plan y, repetido, en la barra fija de abajo,
    que solo aparece cuando el de la cabecera sale de pantalla (club-planes.js). #}
-{% macro boton_plan(pl) %}<a href="{{ pl.destino }}"{% if pl.externo %} target="_blank" rel="noopener"{% endif %}>{{ pl.boton }}</a>{% endmacro %}
+{% macro boton_plan(pl) %}<a href="{{ pl.destino }}"{% if pl.externo %} target="_blank" rel="noopener noreferrer"{% endif %}{% if pl.de_pago and (pl.destino.startswith("/plan/") or pl.externo) %} data-activar="{{ pl.codigo }}"{% endif %}
+  {%- if pl.anual %} data-mensual-href="{{ pl.destino }}" data-mensual-txt="{{ pl.boton }}" data-anual-href="{{ pl.anual.destino }}" data-anual-txt="{{ pl.anual.boton }}"{% endif %}>{{ pl.boton }}</a>{% endmacro %}
 
 {# Franja de confianza: cliente real (club_config.mostrar_cliente_ccpl = 1). El logo va sobre una chapa
    clara propia (el archivo trae fondo blanco); sin logo en static/img, solo el texto. #}
 {% macro franja_ccpl(clase) %}
-<p class="{{ clase }}">{% if logo_ccpl %}<span class="ccpl-chapa"><img src="{{ logo_ccpl }}" alt="{{ tx.ccpl_nombre }}" loading="lazy"></span>{% endif %}
-  <span><b>{{ tx.ccpl_nombre }}</b> {{ tx.ccpl_linea }}</span></p>
+<div class="{{ clase }}">{% if logo_ccpl %}<span class="ccpl-chapa"><img src="{{ logo_ccpl }}" alt="{{ tx.ccpl_nombre }}" loading="lazy"></span>{% endif %}
+  <span><b>{{ tx.ccpl_nombre }}</b> {{ tx.ccpl_linea }}
+  {%- if factura_ccpl %} <button type="button" class="ccpl-factura" data-abre="facturaCcpl" aria-haspopup="dialog">{{ tx.mira_factura }}</button>{% endif %}</span></div>
 {% endmacro %}
 
 {% block contenido %}
@@ -92,7 +95,7 @@
       <aside class="vista{% if not vista.real %} ejemplo{% endif %}" aria-label="{{ vista.titulo }}">
         <header><b>{{ vista.titulo }}</b>{% if not vista.real %}<span class="chip-ej">{{ tx.vista_ejemplo }}</span>{% endif %}</header>
         <ul>{% for f in vista.filas %}
-          <li><b>{{ f.razon_social }}</b><span>{{ f.descripcion }}</span><time>{{ f.fecha }}</time></li>{% endfor %}
+          <li><b>{{ f.razon_social }}</b><span>{{ f.descripcion }}</span>{% if f.direccion %}<span class="dir">{{ f.direccion }}</span>{% endif %}<time>{{ f.fecha }}</time></li>{% endfor %}
         </ul>
         <p class="vista-nota">{{ vista.nota }}</p>
       </aside>
@@ -110,19 +113,35 @@
       <h2 id="quienTit">{{ tx.quien_titulo }}</h2>
       <ul>{% for it in tx.quien_items %}<li>{{ it }}</li>{% endfor %}</ul>
       <p class="quien-sub">{{ tx.quien_productos_titulo }}</p>
-      <ol class="quien-productos">{% for nom, url in tx.quien_productos %}<li><a href="{{ url }}" target="_blank" rel="noopener">{{ nom }}</a></li>{% endfor %}</ol>
+      <ol class="quien-productos">{% for nom, url in tx.quien_productos %}<li><a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ nom }}</a></li>{% endfor %}</ol>
       <p class="quien-linea">{{ tx.quien_linea }}</p>
-      <a class="quien-wa" href="https://wa.me/51967317946" target="_blank" rel="noopener">{{ tx.quien_whatsapp }}</a>
+      <a class="quien-wa" href="https://wa.me/51967317946" target="_blank" rel="noopener noreferrer">{{ tx.quien_whatsapp }}</a>
       {% if portal.cliente_ccpl %}{{ franja_ccpl("ccpl en-modal") }}{% endif %}
     </div></dialog>
     {% endif %}
+    {% if portal.cliente_ccpl and factura_ccpl %}
+    <dialog class="quien factura" id="facturaCcpl" aria-labelledby="facturaTit"><div class="quien-caja">
+      <form method="dialog" class="quien-x"><button aria-label="{{ tx.cerrar }}">×</button></form>
+      <h2 id="facturaTit">{{ tx.factura_titulo }}</h2>
+      <figure class="factura-fig"><img src="{{ factura_ccpl }}" alt="{{ tx.factura_titulo }} ({{ tx.ccpl_nombre }})">
+        <figcaption><span class="flecha" aria-hidden="true">↑</span> {{ tx.factura_pie }}</figcaption></figure>
+    </div></dialog>
+    {% endif %}
     {% else %}
-    <header class="plan-cab">
+    <header class="plan-cab"{% if pl.anual %} data-periodo="mensual"{% endif %}>
       {# Bajo la pestaña de cada plan de pago, solo la oferta con su precio. Nunca bajo GRATIS. #}
       {% if pl.oferta %}<p class="pl-oferta">{{ pl.oferta }}</p>{% endif %}
+      {% if pl.anual %}
+      <div class="periodo" role="group" aria-label="{{ tx.mensual }} / {{ tx.anual }}">
+        <button type="button" data-periodo-elegir="mensual" aria-pressed="true">{{ tx.mensual }}</button>
+        <button type="button" data-periodo-elegir="anual" aria-pressed="false">{{ tx.anual }} <small>{{ pl.anual.ahorras }}</small></button>
+      </div>
+      <p class="precio"><span class="p-mensual"><b>S/ {{ pl.precio }}</b> {{ tx.al_mes }}</span><span class="p-anual" hidden><b>S/ {{ pl.anual.precio }}</b> {{ tx.al_anio }} · {{ pl.anual.ahorras }}</span></p>
+      {% else %}
       <p class="precio"><b>S/ {{ pl.precio }}</b> {{ tx.al_mes }}</p>
+      {% endif %}
       <h2>{{ pl.titular }}</h2>
-      <p class="linea">{{ pl.linea }}</p>
+      <p class="linea caja">{{ pl.linea }}</p>
       {% if pl.destino %}<p class="cta-cab">{{ boton_plan(pl) }}</p>{% endif %}
     </header>
     {% endif %}
@@ -165,7 +184,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/club-planes.js?v=5"></script>
+<script src="/static/js/club-planes.js?v=6"></script>
 {% if s %}<script>
 document.getElementById("optDir").addEventListener("change", async e => {
   const msg = document.getElementById("optMsg"), cb = e.target;

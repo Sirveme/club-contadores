@@ -42,6 +42,8 @@ from . import sire  # noqa: E402  (Conversor SIRE: /sire, modo local)
 from . import sire_venta  # noqa: E402  (landing de venta del Conversor SIRE: /sire-club)
 from . import distritos as mis_distritos  # noqa: E402  (distritos adicionales de Nuevos Negocios: /mis-distritos)
 from . import pagos  # noqa: E402  (pantalla de pago de los planes: /plan/{codigo})
+from . import embudo  # noqa: E402  (embudo de compra y cuadro de salida del pago)
+from . import ideas  # noqa: E402  (/ideas "Pide una herramienta")
 
 SITE_BASE = os.getenv("SITE_BASE", "https://observatorio.perusistemas.pro").rstrip("/")
 # URL del registro ante la ANPD (placeholder editable hasta tener el archivo).
@@ -115,6 +117,7 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 app.include_router(club.router)
 app.middleware("http")(club.enrutar_por_dominio)  # club.perusistemas.pro -> Club
 app.middleware("http")(club.capturar_ref)         # ?ref= de afuera (ccpl, ...) -> cookie -> origen del registro
+app.middleware("http")(embudo.asignar_visitante)  # cookie club_vid (id aleatorio) para el embudo de compra
 
 
 @app.middleware("http")
@@ -141,6 +144,8 @@ app.include_router(sire.router)
 app.include_router(sire_venta.router)
 app.include_router(mis_distritos.router)   # /mis-distritos (distritos adicionales y su Excel)
 app.include_router(pagos.router)           # /plan/{codigo} (pantalla de pago y aviso "Ya pagué")
+app.include_router(embudo.router)          # /api/embudo (eventos y cuadro de salida)
+app.include_router(ideas.router)           # /ideas (sugerencias y votos)
 app.include_router(extension.router)      # /extension/vincular (puente con la extension Ficha RUC)
 app.include_router(panel_llaves.router)   # /panel/llaves (protegido por proteger_panel)
 app.include_router(panel_suscripciones.router)   # /panel/suscripciones (idem)

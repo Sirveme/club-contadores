@@ -27,10 +27,10 @@ UPDATE club_plan SET para_que = 'Tus herramientas del día', titular = 'Tus herr
        linea = 'Verifica listas de RUC, mira cuánto IGV te afectan tus proveedores SSCO y pasa a Excel la propuesta de compras del SIRE.',
        boton = 'Activar por S/ {precio} al mes', actualizado_en = now() WHERE codigo = 'p5';
 UPDATE club_plan SET para_que = 'Haz crecer tu estudio', titular = 'Haz crecer tu estudio',
-       linea = 'Todo lo del plan de S/ 5, {nn_distritos} distritos y el buzón SUNAT de {buzon_clientes} clientes: te enteras de cada notificación antes que ellos.',
+       linea = 'Todo el plan de S/ 5 + {nn_distritos} distritos + buzón SUNAT/SUNAFIL de {buzon_clientes} clientes',
        boton = 'Activar por S/ {precio} al mes', actualizado_en = now() WHERE codigo = 'p15';
 UPDATE club_plan SET para_que = 'Tu cartera bajo control', titular = 'Tu cartera bajo control',
-       linea = 'Todo lo anterior, {nn_distritos} distritos y el buzón SUNAT y SUNAFIL de {buzon_clientes} clientes en un solo lugar.',
+       linea = 'Todo el plan de S/ 15 + {nn_distritos} distritos + buzón SUNAT/SUNAFIL de {buzon_clientes} clientes',
        boton = 'Activar por S/ {precio} al mes', actualizado_en = now() WHERE codigo = 'p55';
 
 -- 3) Limites por plan (distritos y clientes del buzon)

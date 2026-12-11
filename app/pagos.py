@@ -40,6 +40,33 @@ TX = {
               "Antes de confirmar, revisa que el nombre sea el que ves aquí.",
               "Vuelve a esta página y avísanos con «Ya pagué»."),
     "cubre_alta": "Cubre un mes desde el día en que se activa.",
+    "cubre_alta_anual": "Cubre 12 meses desde el día en que se activa.",
+    "cubre_completar": "Tu plan pasa a vencer el {vence}: 12 meses desde que entraste.",
+    "completar_hasta": "Esta oferta vale hasta el {hasta}.",
+    "completar_tipo": "Completa tu año",
+    "una_vez": "una sola vez",
+    "al_anio": "al año",
+    "mensual": "Mensual",
+    "anual": "Anual",
+    "ahorras": "ahorras {n} meses",
+    "e_oferta": "Esa oferta ya no está disponible.",
+    "sumamos": "Cada mes sumamos herramientas: las que más pide la comunidad y las que exigen los cambios de normas tributarias.",
+    "pide": "Pide una herramienta",
+    # Cuadro al intentar salir (una vez por visita; cada pregunta se puede saltar)
+    "s_titulo": "Antes de irte, ¿nos ayudas con 3 toques?",
+    "s_frena": "¿Qué te frena?",
+    "s_frena_op": [("caro", "Es caro"), ("no_se", "Aún no sé si me sirve"), ("otra", "Uso otra herramienta"), ("mirando", "Solo estoy mirando")],
+    "s_clientes": "¿Cuántos clientes tienes?",
+    "s_clientes_op": [("1-10", "1-10"), ("11-30", "11-30"), ("31+", "31 o más")],
+    "s_paga": "¿Ya pagas otras herramientas para tu trabajo?",
+    "s_paga_op": [("si", "Sí"), ("no", "No")],
+    "s_saltar": "Saltar",
+    "s_gracias": "Gracias. Lo tomamos en cuenta.",
+    "s_caro": "¿Y si pagas el año? {plan}: S/ {anual} por 12 meses. Ahorras {n} meses.",
+    "s_caro_boton": "Ver el anual",
+    "s_grande": "Con 31 clientes o más te conviene el plan {plan}: {para}.",
+    "s_grande_boton": "Ver el plan {plan}",
+    "s_cerrar": "Cerrar",
     "cubre_renovacion": "Tu plan vence el {vence}. Con este pago pasa al {nuevo}.",
     "congelado": "Precio congelado: renuevas a S/ {precio} al mes mientras mantengas tu suscripción.",
     "ya_pague": "Ya pagué",
@@ -175,12 +202,13 @@ async def pendiente_de(persona_id) -> dict | None:
     return s if s and s["estado"] == "pendiente" else None
 
 
-async def crear(persona_id, plan: str, monto: Decimal, canal: str, pagador: str, pagado_aprox: datetime) -> bool:
+async def crear(persona_id, plan: str, monto: Decimal, canal: str, pagador: str, pagado_aprox: datetime,
+                meses: int = 1) -> bool:
     """Registra el aviso. False si la persona ya tiene uno pendiente."""
     try:
         await db._pool.execute(
             "INSERT INTO club_pago_solicitud (persona_id, plan_codigo, meses, monto, canal, pagador, pagado_aprox) "
-            "VALUES ($1::uuid, $2, 1, $3, $4, $5, $6)", str(persona_id), plan, monto, canal, pagador, pagado_aprox)
+            "VALUES ($1::uuid, $2, $7, $3, $4, $5, $6)", str(persona_id), plan, monto, canal, pagador, pagado_aprox, meses)
     except asyncpg.UniqueViolationError:
         return False
     return True
@@ -257,10 +285,16 @@ async def pagina(request: Request, codigo: str):
             and (await suscripciones.plan_de(s["persona_id"]))["estado"] == "vigente"):
         return RedirectResponse("/mi-plan", status_code=303)       # lo activo la cola manual: primero, las gracias
 
+    periodo = request.query_params.get("periodo", "mensual")
+    prop, oferta = await propuesta(s["persona_id"], codigo, periodo)
+    if not prop:                                 # periodo que no existe o "completar" fuera de plazo: al mensual
+        return RedirectResponse(f"/plan/{codigo}", status_code=303)
+    from . import embudo
+    await embudo.registrar(request, "ver_pago", codigo, s["persona_id"])
+
     ahora, hoy = datetime.now(planes.LIMA), suscripciones.hoy_lima()
     nombres = {x["codigo"]: x["nombre"].replace("{precio}", planes._num(x["precio_mensual"])) for x in datos["planes"]}
     medios = dict(planes.BILLETERAS)
-    prop = await suscripciones.proponer(s["persona_id"], codigo, 1)
     bills = planes.billeteras(cfg)
     sol = await ultima_de(s["persona_id"])
     pendiente = rechazado = None
@@ -273,36 +307,93 @@ async def pagina(request: Request, codigo: str):
         rechazado = {"fecha": suscripciones.fecha_larga(sol["creado_en"].astimezone(planes.LIMA).date()), "motivo": (sol["motivo"] or "").rstrip(". ")}
     monto = planes._num(prop["total"])
     actual = prop["anterior"]
+    if periodo == "completar":
+        cubre = TX["cubre_completar"].format(vence=suscripciones.fecha_larga(oferta["vence"]))
+        unidad = TX["una_vez"]
+    elif prop["tipo"] == "renovacion":
+        cubre = TX["cubre_renovacion"].format(vence=suscripciones.fecha_larga(actual["vence"]), nuevo=suscripciones.fecha_larga(prop["vence"]))
+        unidad = TX["al_anio"] if periodo == "anual" else planes.TEXTOS["al_mes"]
+    else:
+        cubre = TX["cubre_alta_anual" if periodo == "anual" else "cubre_alta"]
+        unidad = TX["al_anio"] if periodo == "anual" else planes.TEXTOS["al_mes"]
+    # Selector Mensual / Anual (solo si el plan ofrece anual; no en "completar" ni con un aviso pendiente)
+    selector = None
+    if periodo != "completar" and prop.get("anual") is not None:
+        mensual = prop["precio_mensual"]
+        selector = {"actual": periodo, "mensual": {"precio": planes._num(mensual), "url": f"/plan/{codigo}"},
+                    "anual": {"precio": planes._num(prop["anual"]), "url": f"/plan/{codigo}?periodo=anual",
+                              "ahorras": TX["ahorras"].format(n=ahorro_meses(mensual, prop["anual"]))}}
+    # Para el cuadro de salida: el anual de este plan ("Es caro") y el plan mas grande ("31 o mas" clientes).
+    anual_salida = None
+    prop_anual = prop if periodo == "anual" else (await suscripciones.proponer(s["persona_id"], codigo, 12))
+    if periodo != "anual" and prop_anual and prop_anual.get("anual") is not None:
+        anual_salida = {"plan": nombres[codigo], "anual": planes._num(prop_anual["anual"]),
+                        "n": ahorro_meses(prop_anual["precio_mensual"], prop_anual["anual"]), "url": f"/plan/{codigo}?periodo=anual"}
+    mayor = max((x for x in datos["planes"] if Decimal(str(x["precio_mensual"])) > 0), key=lambda x: x["orden"], default=None)
+    grande = None
+    if mayor and mayor["codigo"] != codigo:
+        grande = {"plan": nombres[mayor["codigo"]], "para": (mayor.get("para_que") or "").strip().lower(),
+                  "url": f"{club.inicio(request)}#plan-{mayor['codigo']}"}
     return club.templates.TemplateResponse(request, "club/pago.html", {
         "s": s, "inicio": club.inicio(request), "tx": TX, "plan": {
             "codigo": codigo, "nombre": nombres[codigo], "titular": p["titular"].replace("{precio}", planes._num(p["precio_mensual"])),
             "precio": monto, "lista": planes._num(prop["precio_lista"])},
-        "tipo": prop["tipo"], "monto": monto, "bills": bills, "medios": medios_txt(bills), "tu_medios": medios_txt(bills, "tu"),
-        "un_numero": len({b["numero"] for b in bills}) == 1,
-        "cubre": TX["cubre_renovacion"].format(vence=suscripciones.fecha_larga(actual["vence"]), nuevo=suscripciones.fecha_larga(prop["vence"]))
-        if prop["tipo"] == "renovacion" else TX["cubre_alta"],
+        "tipo": "completar" if periodo == "completar" else prop["tipo"], "periodo": periodo, "unidad": unidad,
+        "selector": selector, "oferta_hasta": hora_larga(oferta["hasta"]) if oferta else "",
+        "monto": monto, "bills": bills, "medios": medios_txt(bills), "tu_medios": medios_txt(bills, "tu"),
+        "un_numero": len({b["numero"] for b in bills}) == 1, "cubre": cubre,
         "congelado": TX["congelado"].format(precio=planes._num(prop["precio_congelado"])) if prop["precio_congelado"] is not None else "",
         "pendiente": pendiente, "rechazado": rechazado, "al_mes": planes.TEXTOS["al_mes"],
         "wa_club": suscripciones.enlace_whatsapp(cfg.get("whatsapp_club"), planes.TEXTOS["wa_msg"].format(plan=nombres[codigo])),
-        "hora_ahora": ahora.strftime("%H:%M"),
+        "hora_ahora": ahora.strftime("%H:%M"), "salida": {"anual": anual_salida, "grande": grande},
     }, headers={"Cache-Control": "no-store"})
 
 
-async def a_cola(persona_id, plan: str, monto: Decimal, canal: str, pagador: str, pagado_aprox: datetime) -> str:
+def ahorro_meses(mensual, anual) -> int:
+    """Cuantos meses se ahorra el anual frente a 12 mensuales (5 y 50 -> 2)."""
+    m = Decimal(str(mensual))
+    return int(round(12 - Decimal(str(anual)) / m)) if m > 0 else 0
+
+
+def hora_larga(m: datetime) -> str:
+    """'12 de diciembre de 2026 a las 10:30' (hora de Lima)."""
+    m = m.astimezone(planes.LIMA)
+    return f"{suscripciones.fecha_larga(m.date())} a las {m.strftime('%H:%M')}"
+
+
+async def propuesta(persona_id, codigo: str, periodo: str) -> tuple[dict | None, dict | None]:
+    """(propuesta con 'total' y 'meses', oferta 'completar' o None). El monto lo pone SIEMPRE el servidor.
+    - mensual: 1 mes · anual: 12 meses al precio anual · completar: 11 meses por anual - lo ya pagado."""
+    if periodo == "completar":
+        of = await suscripciones.completar_anual(persona_id)
+        if not of or of["plan"] != codigo:
+            return None, None
+        prop = await suscripciones.proponer(persona_id, codigo, of["meses"])
+        return ({**prop, "total": of["monto"]} if prop else None), of
+    if periodo not in ("mensual", "anual"):
+        return None, None
+    prop = await suscripciones.proponer(persona_id, codigo, 12 if periodo == "anual" else 1)
+    if not prop or (periodo == "anual" and prop.get("anual") is None):
+        return None, None
+    return prop, None
+
+
+async def a_cola(persona_id, plan: str, monto: Decimal, canal: str, pagador: str, pagado_aprox: datetime,
+                 meses: int = 1) -> str:
     """Aviso para verificar a mano. -> 'ok' | 'pendiente' (ya tenia uno)."""
-    return "ok" if await crear(persona_id, plan, monto, canal, pagador, pagado_aprox) else "pendiente"
+    return "ok" if await crear(persona_id, plan, monto, canal, pagador, pagado_aprox, meses) else "pendiente"
 
 
 async def reservar(persona_id, plan: str, monto: Decimal, canal: str, pagador: str, pagado_aprox: datetime, *,
-                   pagook_pago_id: str, pagook_nombre: str | None = None) -> str:
+                   pagook_pago_id: str, pagook_nombre: str | None = None, meses: int = 1) -> str:
     """Crea el aviso 'pendiente'. -> 'ok' | 'pendiente' (la persona ya tiene uno) | 'pago_usado' (ese pago de PagoOK ya
     esta ligado a otro aviso: la unicidad es de la base)."""
     try:
         await db._pool.execute(
             "INSERT INTO club_pago_solicitud (persona_id, plan_codigo, meses, monto, canal, pagador, pagado_aprox, "
-            "pagook_pago_id, pagook_nombre, via) VALUES ($1::uuid, $2, 1, $3, $4, $5, $6, $7, $8, $9)",
+            "pagook_pago_id, pagook_nombre, via) VALUES ($1::uuid, $2, $10, $3, $4, $5, $6, $7, $8, $9)",
             str(persona_id), plan, monto, canal, pagador, pagado_aprox, pagook_pago_id, pagook_nombre,
-            "pagook")
+            "pagook", meses)
     except asyncpg.UniqueViolationError as e:
         return "pago_usado" if "pagook" in str(getattr(e, "constraint_name", "") or e) else "pendiente"
     return "ok"
@@ -325,25 +416,26 @@ async def cerrar_automatico(persona_id, suscripcion_id: int) -> bool:
 async def _cobrar_con_pagook(persona_id, plan: str, canal: str, titular: str, prop: dict, datos: dict) -> dict:
     """Intenta el cobro automatico. -> {'activado': bool, ...}. Si no se puede, deja el aviso en la cola manual."""
     ahora = datetime.now(planes.LIMA)
-    monto = prop["total"]
+    monto, meses = prop["total"], prop["meses"]
     cola = {"activado": False}
     if not pagook.configurado() or datos["config"].get("_pagook") != "1":
-        return {**cola, "estado": await a_cola(persona_id, plan, monto, canal, titular, ahora)}
+        return {**cola, "estado": await a_cola(persona_id, plan, monto, canal, titular, ahora, meses)}
     veredicto, buenos, motivo = await pagook.buscar(monto, titular)
     if veredicto != "uno":
         planes.log.info("pagos: cobro automatico sin pago unico (%s%s): va a la cola manual",
                         veredicto, f", {motivo}" if motivo else "")
-        return {**cola, "estado": await a_cola(persona_id, plan, monto, canal, titular, ahora)}
+        return {**cola, "estado": await a_cola(persona_id, plan, monto, canal, titular, ahora, meses)}
     pago = buenos[0]
     pid = str(pago["id"])
     momento = pagook.hora_pago(pago) or ahora
     banco = pago.get("banco") if pago.get("banco") in ("yape", "plin") else canal
     # 1) Reservar: el indice unico impide que otro aviso use este mismo pago.
-    r = await reservar(persona_id, plan, monto, banco, titular, momento, pagook_pago_id=pid, pagook_nombre=pago.get("nombre"))
+    r = await reservar(persona_id, plan, monto, banco, titular, momento, pagook_pago_id=pid, pagook_nombre=pago.get("nombre"),
+                       meses=meses)
     if r == "pendiente":
         return {**cola, "estado": r}
     if r == "pago_usado":                          # ese pago ya activo (o espera) a otra persona
-        return {**cola, "estado": await a_cola(persona_id, plan, monto, canal, titular, ahora)}
+        return {**cola, "estado": await a_cola(persona_id, plan, monto, canal, titular, ahora, meses)}
     # 2) Reclamar en PagoOK (atomico alla).
     rec = await pagook.reclamar(pid)
     if not rec["ok"]:
@@ -353,7 +445,7 @@ async def _cobrar_con_pagook(persona_id, plan: str, canal: str, titular: str, pr
     #    para que el administrador lo termine desde el panel (no se pierde ni se reclama dos veces).
     try:
         activa = await suscripciones.activar(
-            persona_id, plan, 1, precio_cobrado=monto, canal=banco, pagado_en=momento, pagador=titular,
+            persona_id, plan, meses, precio_cobrado=monto, canal=banco, pagado_en=momento, pagador=titular,
             nota="Cobro automático con PagoOK", pagook_pago_id=pid, comprobante="", admin_id=None, origen="automatico")
         if not activa:
             raise RuntimeError("proponer devolvio None")
@@ -387,7 +479,12 @@ async def api_ya_pague(payload: dict, request: Request):
         return JSONResponse({"ok": False, "error": TX["e_plan_mayor"]}, status_code=409)
     if await pendiente_de(s["persona_id"]):
         return JSONResponse({"ok": False, "error": TX["e_pendiente"]}, status_code=409)
-    prop = await suscripciones.proponer(s["persona_id"], codigo, 1)    # el monto lo pone el servidor, nunca el navegador
+    # El monto lo pone el servidor, nunca el navegador: mensual, anual o "completa tu año" (si sigue en plazo).
+    prop, _ = await propuesta(s["persona_id"], codigo, str(payload.get("periodo") or "mensual"))
+    if not prop:
+        return JSONResponse({"ok": False, "error": TX["e_oferta"]}, status_code=409)
+    from . import embudo
+    await embudo.registrar(request, "ya_pague", codigo, s["persona_id"])
     try:
         res = await _cobrar_con_pagook(s["persona_id"], codigo, canal, pagador, prop, datos)
     except Exception:

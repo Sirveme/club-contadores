@@ -23,6 +23,7 @@ import logging
 import os
 import re
 import secrets
+from datetime import timedelta
 from pathlib import Path
 
 import asyncpg
@@ -93,6 +94,11 @@ def logo_ccpl() -> str:
         if (BASE_DIR / "static" / "img" / f"ccpl-logo.{ext}").exists():
             return f"/static/img/ccpl-logo.{ext}"
     return ""
+
+def factura_ccpl() -> str:
+    """Ejemplo de factura emitida al Colegio (static/img/factura-ccpl-ejemplo.png); '' si no esta: sin boton."""
+    return "/static/img/factura-ccpl-ejemplo.png" if (BASE_DIR / "static" / "img" / "factura-ccpl-ejemplo.png").exists() else ""
+
 
 COOKIE = "club_t"
 COOKIE_DIAS = 180
@@ -367,7 +373,7 @@ async def capturar_ref(request: Request, call_next):
 # URLs viejas (/club/tablero, /club/igv, /club/directorio, ...) -> 301 a las nuevas.
 RUTAS_CLUB = ("/entrar", "/igv", "/directorio", "/c", "/perfil", "/empresario", "/salir",
               "/registro", "/ingresar", "/cambiar-clave", "/activar", "/privacidad", "/verificador",
-              "/a-donde", "/lado", "/extension", "/mi-plan")
+              "/a-donde", "/lado", "/extension", "/mi-plan", "/ideas")
 
 
 def ruta_nueva(path: str, home: str) -> str | None:
@@ -588,26 +594,33 @@ async def _nn_resumen(ubigeo: str | None) -> dict | None:
             "mes_dato": f"{MESES[int(u['mes'][5:7])]} {u['mes'][:4]}"}
 
 
-EJEMPLO_VISTA = [   # empresas FICTICIAS: nunca se muestran negocios reales a quien no entro a su distrito
-    {"razon_social": "Comercial Andina del Sur S.A.C.", "fecha": "04/11/2026", "descripcion": "Venta al por menor de abarrotes"},
-    {"razon_social": "Inversiones Río Claro E.I.R.L.", "fecha": "06/11/2026", "descripcion": "Servicios de construcción"},
-    {"razon_social": "Servicios Generales Alba S.A.C.", "fecha": "09/11/2026", "descripcion": "Actividades de limpieza"},
+EJEMPLO_VISTA = [   # empresas y direcciones FICTICIAS: nunca se muestran negocios reales a quien no entro a su distrito
+    {"razon_social": "Comercial Andina del Sur S.A.C.", "fecha": "04/11/2026", "descripcion": "Venta al por menor de abarrotes",
+     "direccion": "Av. Principal 123"},
+    {"razon_social": "Inversiones Río Claro E.I.R.L.", "fecha": "06/11/2026", "descripcion": "Servicios de construcción",
+     "direccion": "Jr. Las Flores 456"},
+    {"razon_social": "Servicios Generales Alba S.A.C.", "fecha": "09/11/2026", "descripcion": "Actividades de limpieza",
+     "direccion": "Calle Los Pinos 789"},
 ]
 
 
-async def _vista_hero(s: dict | None, tx: dict) -> dict:
+async def _vista_hero(request: Request, s: dict | None, tx: dict) -> dict:
     """La vista del producto de la portada: las 3 empresas nuevas mas recientes del distrito (sin boton: el
     boton principal del hero ya lleva al Excel). Con sesion y distrito, empresas JURIDICAS reales de ese
     distrito; sin ellas, un ejemplo con empresas ficticias marcado "Ejemplo"."""
     if s and s.get("ubigeo"):
-        filas = (await db.nn_negocios_distrito(s["ubigeo"]))[:3]
+        # La direccion de empresas reales: solo para el dueno de ese distrito o quien administra.
+        from . import distritos
+        con_dir = await distritos.es_dueno(request, s["ubigeo"])
+        filas = (await db.nn_negocios_distrito(s["ubigeo"], con_direccion=con_dir))[:3]
         if filas:
             distrito = titulo(s.get("distrito") or "tu distrito")
             mes = MESES[int(filas[0]["mes"][5:7])]
             return {"real": True, "titulo": tx["vista_titulo"].format(distrito=distrito),
                     "nota": tx["vista_nota"].format(mes=mes),
                     "filas": [{"razon_social": titulo(f["razon_social"]), "fecha": f["fecha"],
-                               "descripcion": (f["descripcion"] or "").capitalize()} for f in filas]}
+                               "descripcion": (f["descripcion"] or "").capitalize(),
+                               "direccion": (f.get("direccion") or "") if con_dir else ""} for f in filas]}
     return {"real": False, "titulo": tx["vista_ejemplo_titulo"], "nota": tx["vista_nota_ejemplo"], "filas": EJEMPLO_VISTA}
 
 
@@ -650,7 +663,7 @@ async def club_tablero(request: Request, t: str = ""):
     portal = planes_mod.armar_portal(await planes_mod.cargar(), ICONOS, nn_url=nn_url, con_sesion=bool(s),
                                      entrar=entrar, registro=_url_registro(home),
                                      mi_plan=mi_plan)
-    vista = await _vista_hero(s, portal["textos"])
+    vista = await _vista_hero(request, s, portal["textos"])
     cifra = portal["textos"]["cifra"].format(
         n=f"{nn['total']:,}", lugar=s["distrito"] if s and s.get("distrito") else "el Perú", mes=nn["mes_dato"]) if nn else ""
     ubic = ""
@@ -662,7 +675,7 @@ async def club_tablero(request: Request, t: str = ""):
         "nombre": (s.get("nombre_saludo") or nombre_saludo(s["ruc"] or "", s["razon_social"], s["nombre_comercial"])) if s else None,
         "ubic": ubic, "portal": portal, "cifra": cifra, "nn_url": nn_url, "mi_plan": mi_plan, "vista": vista,
         "pago": await _pago_en_revision(s, portal),
-        "foto": FOTO_PORTAL.exists(), "logo_ccpl": logo_ccpl(), "contadores_distrito": contadores_distrito,
+        "foto": FOTO_PORTAL.exists(), "logo_ccpl": logo_ccpl(), "factura_ccpl": factura_ccpl(), "contadores_distrito": contadores_distrito,
         "por_activar": await _por_activar(s, request)})
 
 
@@ -727,15 +740,42 @@ async def club_mi_plan(request: Request, activado: str = ""):
     sol = await pagos.por_celebrar(s.get("persona_id"), request.cookies.get(pagos.COOKIE_CELEBRADO)) if s.get("persona_id") else None
     celebra = mi_plan["estado"] == "vigente" and (activado == "1" or sol is not None)
     manual = sol is not None and sol.get("resuelto_por") is not None and activado != "1"
+    # Bienvenida: recordatorio de pago (solo canales que funcionan) y "Completa tu año" (plazo real, de club_config).
+    recordatorio = None
+    if celebra and s.get("persona_id"):
+        ctx = await suscripciones._contexto()
+        pref = await suscripciones.recordatorio_de(s["persona_id"])
+        wa = "".join(c for c in (s.get("whatsapp") or "") if c.isdigit())[-9:]
+        recordatorio = {"dias": ctx["aviso"], "fecha": suscripciones.fecha_larga(mi_plan["vence"] - timedelta(days=ctx["aviso"])),
+                        "canales": suscripciones.CANALES_RECORDATORIO, "pref": pref,
+                        "whatsapp": f"{wa[:3]} {wa[3:6]} {wa[6:]}" if len(wa) == 9 else ""}
+    completar = await suscripciones.completar_anual(s.get("persona_id")) if mi_plan["estado"] == "vigente" else None
+    if completar:
+        completar = {**completar, "monto_txt": planes_mod._num(completar["monto"]), "hasta_txt": pagos.hora_larga(completar["hasta"]),
+                     "ahorras": pagos.ahorro_meses(mi_plan["precio_renovar"], completar["anual"]),
+                     "url": f"/plan/{completar['plan']}?periodo=completar"}
     resp = templates.TemplateResponse(request, "club/mi_plan.html", {
         "s": s, "inicio": inicio(request), "mi_plan": mi_plan, "plan": plan, "siguiente": siguiente,
         "renovar_url": renovar_url, "pago": await _pago_en_revision(s, portal),
         "celebra": celebra, "celebra_det": tx["activado_det_manual" if manual else "activado_det"],
+        "recordatorio": recordatorio, "completar": completar, "foto": FOTO_PORTAL.exists(),
         "historial": historial, "buzon": buzon, "tx": portal["textos"]}, headers={"Cache-Control": "no-store"})
     if sol is not None:                         # visto (celebrado o no): /plan/... ya no vuelve a mandar aqui
         resp.set_cookie(pagos.COOKIE_CELEBRADO, str(sol["id"]), max_age=60 * 86400, httponly=True, samesite="lax",
                         secure=request.url.scheme == "https", path="/")
     return resp
+
+
+@router.post("/api/club/recordatorio")
+async def api_recordatorio(payload: dict, request: Request):
+    """Preferencia del recordatorio de pago (pagina de bienvenida)."""
+    from . import suscripciones
+    s = await socio_actual(request)
+    if not s or not s.get("persona_id"):
+        return JSONResponse({"ok": False, "error": "Entra a tu cuenta para guardar esto."}, status_code=401)
+    ok = await suscripciones.guardar_recordatorio(s["persona_id"], bool(payload.get("whatsapp")), bool(payload.get("email")))
+    return JSONResponse({"ok": ok, **({} if ok else {"error": "No pudimos guardar tu preferencia."})},
+                        status_code=200 if ok else 503)
 
 
 @router.get("/perfil")

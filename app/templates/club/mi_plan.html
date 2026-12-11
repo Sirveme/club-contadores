@@ -4,7 +4,7 @@
 {% block titulo %}{{ tx.mi_plan }} · Club de Contadores{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=14">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=15">
 {% endblock %}
 {% block contenido %}
 <div class="portal mi-plan{% if mi_plan.estado != 'sin_plan' or siguiente %} js{% endif %}" id="hoja">
@@ -24,9 +24,35 @@
       {% endif %}
     </header>
 
-    {% if celebra %}<div class="pago-celebra" role="status"><b>{{ tx.activado.format(plan=mi_plan.nombre, fecha=mi_plan.vence_txt) }}</b> {{ celebra_det }}
-      {# Solo si entro dentro de la oferta: su periodo guardo precio congelado. #}
-      {% if mi_plan.congelado %}<p class="celebra-congelado">{{ tx.congelado_gracias.format(precio=mi_plan.precio_renovar_txt) }}</p>{% endif %}</div>{% endif %}
+    {# Bienvenida (pagina de gracias): plan y vigencia, precio congelado si entro en la oferta, recordatorio de pago
+       (solo canales que funcionan) y, aparte, la oferta "Completa tu año" con su plazo real. #}
+    {% if celebra %}
+    <section class="bienvenida" role="status" aria-labelledby="bvTit">
+      {% if foto %}<img class="bienvenida-foto" src="/static/img/duilio.png" alt="">{% endif %}
+      <div class="bienvenida-txt">
+        <h2 id="bvTit">{{ tx.bienvenido_nombre.format(nombre=s.nombre_saludo.split()[0]) if s.nombre_saludo else tx.bienvenido }}</h2>
+        <p>{{ tx.plan_activo.format(plan=mi_plan.nombre, fecha=mi_plan.vence_txt) }} <span class="muted">{{ celebra_det }}</span></p>
+        {% if mi_plan.congelado %}<p class="congelado">{{ tx.congelado_gracias.format(precio=mi_plan.precio_renovar_txt) }}</p>{% endif %}
+      </div>
+      {% if recordatorio and recordatorio.canales %}
+      <form class="recordatorio" id="recordatorio" onsubmit="return false">
+        <p>{{ tx.recordamos.format(dias=recordatorio.dias, fecha=recordatorio.fecha) }}</p>
+        <div class="canales">{% for c in recordatorio.canales %}
+          <label><input type="checkbox" name="{{ c }}"{% if recordatorio.pref[c] %} checked{% endif %}> {{ tx["canal_" ~ c] }}{% if c == "whatsapp" and recordatorio.whatsapp %} <small class="muted">({{ recordatorio.whatsapp }})</small>{% endif %}</label>{% endfor %}
+        </div>
+        <p class="estado" id="recEstado" aria-live="polite"></p>
+      </form>
+      {% endif %}
+    </section>
+    {% endif %}
+    {% if completar %}
+    <section class="oferta-anual" aria-label="{{ tx.anual_oferta.format(n=completar.ahorras) }}">
+      <p class="titulo">{{ tx.anual_oferta.format(n=completar.ahorras) }}</p>
+      <p class="monto">{{ tx.anual_completa.format(monto=completar.monto_txt) }}</p>
+      <p class="vale">{{ tx.anual_vale.format(hasta=completar.hasta_txt) }}</p>
+      <a class="si" href="{{ completar.url }}">{{ tx.anual_si }}</a>
+    </section>
+    {% endif %}
     {% if pago %}<p class="muro-nota">{{ tx.pago_en_revision.format(plan=pago.plan) }} <a href="/plan/{{ pago.codigo }}">{{ tx.pago_ver }} →</a></p>{% endif %}
 
     {% if buzon %}
@@ -51,6 +77,8 @@
     </ul>
     {% endif %}
 
+    <p class="ideas-enlace"><a href="/ideas">{{ tx.ideas }} →</a> {{ tx.ideas_linea }}</p>
+
     <p class="muro-enlaces">
       {% if siguiente %}<a href="{{ inicio }}#plan-{{ siguiente.codigo }}">{{ tx.subir.format(plan=siguiente.nombre) }} →</a>{% endif %}
       <a href="{{ inicio }}">← {{ tx.muro_volver }}</a>
@@ -63,4 +91,22 @@
     {% endif %}
   </section>
 </div>
+{% endblock %}
+
+{% block scripts %}
+{% if recordatorio %}<script>
+(() => {
+  const f = document.getElementById("recordatorio"), est = document.getElementById("recEstado");
+  if (!f) return;
+  f.addEventListener("change", async () => {
+    const d = { whatsapp: !!(f.elements.whatsapp && f.elements.whatsapp.checked), email: !!(f.elements.email && f.elements.email.checked) };
+    est.textContent = "…";
+    try {
+      const r = await fetch("/api/club/recordatorio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) });
+      const j = await r.json();
+      est.textContent = r.ok && j.ok ? {{ tx.guardado|tojson }} : (j.error || "No pudimos guardar.");
+    } catch (x) { est.textContent = "No pudimos guardar. Revisa tu internet."; }
+  });
+})();
+</script>{% endif %}
 {% endblock %}
