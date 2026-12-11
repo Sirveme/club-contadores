@@ -158,6 +158,16 @@ class BotonesYOferta(unittest.TestCase):
         self.assertEqual(portal(datos(), hoy=date(2026, 12, 26))["oferta"], "")
         self.assertEqual(portal(datos(oferta_texto=""))["oferta"], "")
 
+    def test_oferta_por_plan_con_su_precio_y_nunca_en_gratis(self):
+        po = portal(datos(oferta_texto="A solo S/ {precio} si entras hasta el 31 de diciembre"))
+        por_plan = {p["codigo"]: p["oferta"] for p in po["planes"]}
+        self.assertEqual(por_plan["gratis"], "")
+        for p in po["planes"]:
+            if p["de_pago"]:
+                self.assertEqual(p["oferta"], f"A solo S/ {p['precio']} si entras hasta el 31 de diciembre")
+        po = portal(datos(oferta_texto="A solo S/ {precio}"), hoy=date(2026, 12, 26))
+        self.assertTrue(all(p["oferta"] == "" for p in po["planes"]))                    # pasada la fecha, en ninguno
+
     def test_seccion_de_lo_que_viene(self):
         self.assertEqual(portal(datos())["futuro"], {"titulo": "Sumaremos", "linea": "L"})
         self.assertIsNone(portal(datos(futuro_titulo=""))["futuro"])

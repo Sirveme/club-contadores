@@ -85,6 +85,11 @@ html:has(.portal), body:has(.portal), body:has(.portal) .app, body:has(.portal) 
 .hero h1 span { display: block; }
 .hero h1 span:last-child { color: var(--pl); }
 .hero .linea { grid-area: linea; margin: .7em 0 0; font-size: 1.02em; line-height: 1.4; color: color-mix(in srgb, var(--fg) 85%, var(--bg)); }
+/* Encabezado del plan Gratis: texto con peso, nada que parezca boton o enlace. */
+.hero .nn-cab { margin: .8em 0 0; color: var(--fg); }
+.hero .nn-cab .kicker { margin: 0 0 .3em; font: 700 .74em var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--pl); }
+.hero .nn-cab h2 { margin: 0; font: 800 1.6em/1.1 var(--sans); letter-spacing: -.01em; text-wrap: balance;
+  border: 0; background: none; color: var(--fg); }
 .hero .foto { grid-column: 2; grid-row: 2 / 4; align-self: stretch; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; min-height: 13em; }
 .hero .foto img { width: 100%; height: auto; max-height: 19em; object-fit: contain; object-position: bottom; }
 .hero .cifra { grid-area: cifra; margin: .9em 0 0; padding-top: .7em; border-top: 1px solid var(--grid);
@@ -125,6 +130,14 @@ dialog.quien::backdrop { background: rgb(0 0 0 / .68); }
 .quien ul { margin: .7em 0 0; padding: 0; list-style: none; display: grid; gap: .45em; }
 .quien li { position: relative; padding-left: 1.1em; line-height: 1.35; }
 .quien li::before { content: ""; position: absolute; left: 0; top: .5em; width: .45em; height: .45em; border-radius: 50%; background: var(--pl); }
+.quien-sub { margin: .9em 0 .35em; font-weight: 700; }
+.quien ol.quien-productos { margin: 0; padding-left: 1.6em; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3em 1em; }
+.quien ol.quien-productos li { padding-left: .15em; line-height: 1.35; }
+.quien ol.quien-productos li::before { content: none; }
+.quien ol.quien-productos li::marker { color: var(--pl); font-weight: 700; }
+.quien ol.quien-productos a { color: var(--fg); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--pl) 70%, transparent);
+  text-underline-offset: .2em; display: inline-block; padding: .2em 0; }
+.quien-linea { margin: .9em 0 0; padding-top: .7em; border-top: 1px solid var(--grid); color: var(--muted); font-size: .9em; line-height: 1.4; }
 .quien-wa { display: inline-flex; margin-top: 1em; padding: .6em 1.1em; border-radius: 10px; font-weight: 700; text-decoration: none;
   background: var(--pl); color: var(--bg); }
 .vista { border: 1px solid var(--grid); border-radius: 12px; background: color-mix(in srgb, var(--fg) 5%, var(--bg)); padding: .9em 1em 1em; min-width: 0; }
@@ -152,6 +165,8 @@ dialog.quien::backdrop { background: rgb(0 0 0 / .68); }
     grid-template-areas: "hola hola hola" "h1 foto ." "linea foto ." "cta foto ." "cifra cifra cifra"; }
   .hero h1 { font-size: clamp(4.4em, 8.4vw, 7.8em); }
   .hero .linea { max-width: 24em; font-size: 1.15em; }
+  .hero .nn-cab { max-width: 19em; font-size: 1em; }
+  .hero .nn-cab h2 { font-size: clamp(1.55em, 2.3vw, 2.05em); }
   .hero .foto { grid-area: foto; margin: 0; justify-content: flex-end; min-height: 0; }
   .hero .foto img { max-height: clamp(9em, 18vw, 13em); transform: scaleX(-1); }      /* en espejo: mira hacia el contenido */
   .hero:not(:has(.vista)) .foto img { max-height: clamp(19em, 46vw, 32em); transform: none; }
@@ -196,7 +211,7 @@ dialog.quien::backdrop { background: rgb(0 0 0 / .68); }
 .tarjeta .accion i { font-style: normal; color: var(--pl); }
 .tarjeta .accion.sec { border-color: var(--grid); background: transparent; color: var(--muted); }
 .tarjeta .accion.demo { color: var(--fg); border-color: color-mix(in srgb, var(--pl) 45%, var(--grid)); }
-.plan-cab .pl-oferta { margin-top: .45em; justify-self: start; max-width: 34em; }
+.plan-cab .pl-oferta { margin: 0 0 .35em; justify-self: start; max-width: 34em; font-weight: 600; }
 /* Lo heredado del plan anterior va mas sobrio: lo que destaca es lo que este plan suma. */
 .plan h3.incluye { margin: .5em 0 -.3em; font: 600 .82em var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .plan h3.incluye a { text-decoration: none; border-bottom: 1px dotted var(--faint); }
@@ -406,3 +421,4 @@ body:has(.pago .pl-p55) { --pl-actual: var(--pl-p55); }
 /* Plan recien activado por el cobro automatico (Mi plan) */
 .pago-celebra{margin:12px 0;padding:12px 14px;border:1px solid var(--ok,#2fd39a);border-radius:10px;background:color-mix(in srgb,var(--ok,#2fd39a) 12%,transparent);line-height:1.45}
 .pago-celebra b{display:block}
+.pago-celebra .celebra-congelado{margin:.55em 0 0;padding-top:.5em;border-top:1px dashed color-mix(in srgb,var(--ok,#2fd39a) 45%,transparent);font-weight:600}

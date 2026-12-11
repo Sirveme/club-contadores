@@ -4,7 +4,7 @@
 {% block titulo %}{{ tx.mi_plan }} · Club de Contadores{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=13">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=14">
 {% endblock %}
 {% block contenido %}
 <div class="portal mi-plan{% if mi_plan.estado != 'sin_plan' or siguiente %} js{% endif %}" id="hoja">
@@ -20,11 +20,13 @@
           {% elif mi_plan.dias == 0 %}{{ tx.aviso_vence_hoy.format(plan=mi_plan.nombre) }}
           {% else %}{{ tx.vence_el.format(fecha=mi_plan.vence_txt) }}{% endif %}
         </p>
-        {% if mi_plan.congelado %}<p class="muro-nota">{{ tx.congelado.format(precio=mi_plan.precio_renovar_txt) }}</p>{% endif %}
+        {% if mi_plan.congelado and not celebra %}<p class="muro-nota">{{ tx.congelado.format(precio=mi_plan.precio_renovar_txt) }}</p>{% endif %}
       {% endif %}
     </header>
 
-    {% if celebra %}<p class="pago-celebra" role="status"><b>{{ tx.activado.format(plan=mi_plan.nombre, fecha=mi_plan.vence_txt) }}</b> {{ tx.activado_det }}</p>{% endif %}
+    {% if celebra %}<div class="pago-celebra" role="status"><b>{{ tx.activado.format(plan=mi_plan.nombre, fecha=mi_plan.vence_txt) }}</b> {{ celebra_det }}
+      {# Solo si entro dentro de la oferta: su periodo guardo precio congelado. #}
+      {% if mi_plan.congelado %}<p class="celebra-congelado">{{ tx.congelado_gracias.format(precio=mi_plan.precio_renovar_txt) }}</p>{% endif %}</div>{% endif %}
     {% if pago %}<p class="muro-nota">{{ tx.pago_en_revision.format(plan=pago.plan) }} <a href="/plan/{{ pago.codigo }}">{{ tx.pago_ver }} →</a></p>{% endif %}
 
     {% if buzon %}

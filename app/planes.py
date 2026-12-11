@@ -81,16 +81,21 @@ TEXTOS = {
     "foto_pie": "Duilio Restuccia · Ex SUNAT",
     "quien_soy": "Mira quién soy",
     "quien_titulo": "Duilio Restuccia",
-    "quien_items": ["18 años en SUNAT: RUC, comprobantes, centro de cómputo y notificaciones",
-                    "25 años desarrollando sistemas",
-                    "Ingeniero economista",
-                    "5 años en Data Engineering",
-                    "2 años desarrollando con IA"],
+    "quien_items": ["18 años en SUNAT: RUC, Comprobantes, Generación de Deuda, Notificaciones, Sistemas…",
+                    "Desarrollador Full Stack"],
+    "quien_productos_titulo": "Diseño de productos y negocios:",
+    "quien_productos": [("Facturalo.pro", "https://facturalo.pro"), ("QueVendi.pro", "https://quevendi.pro"),
+                        ("MeTraes.com", "https://metraes.com"), ("Alerta.pe", "https://alerta.pe"),
+                        ("TeAtiendo.pro", "https://teatiendo.pro"), ("PagoOK.pro", "https://pagook.pro"),
+                        ("Mita.pe", "https://mita.pe")],
+    "quien_linea": "Ing. Economista · 25 años desarrollando sistemas · 5 años en Data Engineering · 2 años con IA",
     "quien_whatsapp": "WhatsApp 967 317 946",
     "cerrar": "Cerrar",
     # Franja de confianza (club_config.mostrar_cliente_ccpl = 1)
     "ccpl_nombre": "Colegio de Contadores Públicos de Loreto",
     "ccpl_linea": "Sus boletas y facturas a colegiados salen por Facturalo.pro.",
+    # Encabezado del plan Gratis (el h2 es club_plan.linea)
+    "nn_kicker": "Tus próximos clientes",
     # Vista del producto en la portada (tableta y escritorio)
     "vista_titulo": "Nuevos negocios de {distrito}",
     "vista_ejemplo": "Ejemplo",
@@ -124,6 +129,9 @@ TEXTOS = {
     "pago_ver": "Ver mi aviso",
     "activado": "¡Listo! Tu plan {plan} está activo hasta el {fecha}.",
     "activado_det": "Encontramos tu pago y lo activamos al instante. Gracias por sumarte al Club.",
+    "activado_det_manual": "Verificamos tu pago y activamos tu plan. Gracias por sumarte al Club.",
+    # Pagina de gracias: solo si entro dentro de la oferta (su periodo guardo precio congelado)
+    "congelado_gracias": "Precio congelado mientras mantengas tu suscripción: renuevas a S/ {precio} al mes.",
     # Pagina del plan que hace falta para una herramienta
     "muro_es_del_plan": "es parte del plan {plan}",
     "muro_incluye": "El plan también incluye",
@@ -138,8 +146,8 @@ TEXTOS = {
 RESPALDO = {
     "planes": [{"codigo": "gratis", "orden": 10, "nombre": "Gratis", "para_que": "", "precio_mensual": 0,
                 "precio_anual": None, "titular": "NUEVOS NEGOCIOS GRATIS",
-                "linea": "Tus próximos clientes: las empresas que acaban de inscribirse en tu distrito. Descarga el Excel.",
-                "boton": "Quiero mis nuevos negocios"}],
+                "linea": "Descarga la lista de empresas que recién sacaron su RUC en tu distrito.",
+                "boton": "Descargar tus próximos clientes"}],
     "limites": {"gratis": {"nn_distritos": 1}},
     "herramientas": [{"plan_codigo": "gratis", "herramienta": "nn", "orden": 10, "titulo": "Nuevos Negocios",
                       "beneficio": "Quiénes se inscribieron en tu distrito este mes.", "nota": "",
@@ -285,6 +293,7 @@ def armar_portal(datos: dict, iconos: dict, *, nn_url: str, con_sesion: bool, en
     orden_mio = next((p["orden"] for p in datos["planes"] if mi_plan and mi_plan.get("estado") != "sin_plan"
                       and p["codigo"] == mi_plan["codigo"]), None)
     planes, previo = [], None
+    oferta = _oferta(cfg, hoy)
     for p in datos["planes"]:
         lim = limites_de(datos, p["codigo"])
         valores = {"precio": _num(p["precio_mensual"]), **{k: _num(v) for k, v in lim.items()}}
@@ -339,6 +348,7 @@ def armar_portal(datos: dict, iconos: dict, *, nn_url: str, con_sesion: bool, en
             "precio": valores["precio"], "titular": fmt(p["titular"]), "linea": fmt(p["linea"]), "mio": mio,
             "boton": boton, "destino": destino, "externo": destino.startswith("http"),
             "tarjetas": tarjetas,
+            "oferta": fmt(oferta) if de_pago else "",          # "A solo S/ {precio} ...": cada plan con su precio
             "incluye": TEXTOS["incluye"].format(plan=previo["nombre"]) if previo else "",
             "incluye_codigo": previo["codigo"] if previo else "",
         })
@@ -346,6 +356,6 @@ def armar_portal(datos: dict, iconos: dict, *, nn_url: str, con_sesion: bool, en
     futuro = None
     if (cfg.get("futuro_titulo") or "").strip():
         futuro = {"titulo": cfg["futuro_titulo"].strip(), "linea": (cfg.get("futuro_linea") or "").strip()}
-    return {"planes": planes, "oferta": _oferta(cfg, hoy), "futuro": futuro, "textos": TEXTOS,
+    return {"planes": planes, "oferta": oferta, "futuro": futuro, "textos": TEXTOS,
             "cliente_ccpl": (cfg.get("mostrar_cliente_ccpl") or "").strip() == "1",
             "respaldo": datos.get("respaldo", False)}

@@ -722,11 +722,20 @@ async def club_mi_plan(request: Request, activado: str = ""):
     # Renovar: por la pantalla de pago; si aun no puede atender, por el WhatsApp del Club.
     renovar_url = f"/plan/{mi_plan['codigo']}" if planes_mod.pago_abierto(datos["config"]) else suscripciones.enlace_whatsapp(
         datos["config"].get("whatsapp_club"), tx["wa_renovar"].format(plan=mi_plan["nombre"]))
-    return templates.TemplateResponse(request, "club/mi_plan.html", {
+    # Pagina de gracias: al volver del cobro automatico (?activado=1) o, una sola vez, tras activarlo la cola manual.
+    from . import pagos
+    sol = await pagos.por_celebrar(s.get("persona_id"), request.cookies.get(pagos.COOKIE_CELEBRADO)) if s.get("persona_id") else None
+    celebra = mi_plan["estado"] == "vigente" and (activado == "1" or sol is not None)
+    manual = sol is not None and sol.get("resuelto_por") is not None and activado != "1"
+    resp = templates.TemplateResponse(request, "club/mi_plan.html", {
         "s": s, "inicio": inicio(request), "mi_plan": mi_plan, "plan": plan, "siguiente": siguiente,
         "renovar_url": renovar_url, "pago": await _pago_en_revision(s, portal),
-        "celebra": activado == "1" and mi_plan["estado"] == "vigente",
+        "celebra": celebra, "celebra_det": tx["activado_det_manual" if manual else "activado_det"],
         "historial": historial, "buzon": buzon, "tx": portal["textos"]}, headers={"Cache-Control": "no-store"})
+    if sol is not None:                         # visto (celebrado o no): /plan/... ya no vuelve a mandar aqui
+        resp.set_cookie(pagos.COOKIE_CELEBRADO, str(sol["id"]), max_age=60 * 86400, httponly=True, samesite="lax",
+                        secure=request.url.scheme == "https", path="/")
+    return resp
 
 
 @router.get("/perfil")

@@ -7,7 +7,7 @@
 --   GRATIS = Nuevos Negocios (1 distrito) + Ficha RUC + verificar UN RUC suelto sin cuenta.
 --   S/ 5   = 2 distritos + Verificador por lista + SSCO por lote + Conversor SIRE.
 --   S/ 15  = 3 distritos + buzon de 3 clientes.   S/ 55 = 6 distritos + buzon de 15 clientes.
---   acceso_por_plan = 1. Oferta de precio congelado hasta el 25/12/2026. Gracia de 7 dias.
+--   acceso_por_plan = 1. Oferta hasta el 31/12/2026 ("A solo S/ {precio}" en cada plan de pago; quien entra en ese plazo congela su precio). Gracia de 7 dias.
 -- Los textos no prometen nada que no exista (sin "pronto" ni "mas adelante").
 -- ============================================================================
 BEGIN;
@@ -21,8 +21,8 @@ CREATE TABLE IF NOT EXISTS bak_lanz_club_config      AS SELECT * FROM club_confi
 UPDATE club_plan SET activo = true, actualizado_en = now() WHERE codigo IN ('gratis', 'p5', 'p15', 'p55');
 
 -- 2) Textos de los planes
-UPDATE club_plan SET linea = 'Tus próximos clientes: las empresas que acaban de inscribirse en tu distrito. Descarga el Excel.',
-       actualizado_en = now() WHERE codigo = 'gratis';
+UPDATE club_plan SET linea = 'Descarga la lista de empresas que recién sacaron su RUC en tu distrito.',
+       boton = 'Descargar tus próximos clientes', actualizado_en = now() WHERE codigo = 'gratis';
 UPDATE club_plan SET para_que = 'Tus herramientas del día', titular = 'Tus herramientas del día',
        linea = 'Verifica listas de RUC, mira cuánto IGV te afectan tus proveedores SSCO y pasa a Excel la propuesta de compras del SIRE.',
        boton = 'Activar por S/ {precio} al mes', actualizado_en = now() WHERE codigo = 'p5';
@@ -72,8 +72,8 @@ ON CONFLICT (plan_codigo, herramienta) DO UPDATE SET orden = EXCLUDED.orden, act
 -- 5) Parametros: control de acceso por plan, oferta y gracia (sin seccion de "lo que viene": no se promete nada futuro)
 INSERT INTO club_config (clave, valor, descripcion) VALUES
     ('acceso_por_plan', '1', '1 = el Verificador por lista, SSCO por lote y el Conversor SIRE exigen plan vigente.'),
-    ('oferta_texto', 'Precio congelado mientras mantengas tu suscripción, si entras hasta el 25 de diciembre', 'Franja de oferta del portal.'),
-    ('oferta_hasta', '2026-12-25', 'Último día de la oferta (AAAA-MM-DD, hora de Lima).'),
+    ('oferta_texto', 'A solo S/ {precio} si entras hasta el 31 de diciembre', 'Línea bajo la pestaña de cada plan de pago. {precio} = precio de ese plan.'),
+    ('oferta_hasta', '2026-12-31', 'Último día de la oferta (AAAA-MM-DD, hora de Lima).'),
     ('gracia_dias', '7', 'Días de gracia tras el vencimiento.'),
     ('futuro_titulo', '', 'Vacío = sin sección de lo que viene.'),
     ('futuro_linea', '', 'Vacío = sin sección de lo que viene.')
@@ -91,7 +91,7 @@ COMMIT;
 -- VERIFICACION (solo lectura). Esperado:
 --   planes activos: gratis, p5, p15, p55
 --   gratis: nn, ficha_ruc, ruc_suelto | p5: nn_distritos, verificador, ssco_lote, sire | p15: nn_distritos, buzon | p55: nn_distritos, buzon
---   acceso_por_plan = 1, oferta_hasta = 2026-12-25, gracia_dias = 7, mostrar_cliente_ccpl = 0 (o 1 si ya la encendiste)
+--   acceso_por_plan = 1, oferta_hasta = 2026-12-31, gracia_dias = 7, mostrar_cliente_ccpl = 0 (o 1 si ya la encendiste)
 SELECT codigo, activo FROM club_plan ORDER BY orden;
 SELECT plan_codigo, herramienta, orden, activo FROM club_plan_herramienta ORDER BY plan_codigo, orden;
 SELECT clave, valor FROM club_config WHERE clave IN ('acceso_por_plan', 'oferta_hasta', 'oferta_texto', 'gracia_dias', 'futuro_titulo', 'mostrar_cliente_ccpl') ORDER BY clave;

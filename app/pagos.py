@@ -141,7 +141,12 @@ def mensaje(plantilla: str | None, **valores) -> str:
 # LECTURA Y ESCRITURA
 # =============================================================================================
 _COLS = ("id, persona_id, plan_codigo, meses, monto, canal, pagador, pagado_aprox, estado, creado_en, resuelto_en, "
-         "suscripcion_id, motivo")
+         "resuelto_por, suscripcion_id, motivo")
+
+# Pagina de gracias (/mi-plan) tambien para la cola manual: el socio la ve UNA vez, la primera que entra
+# despues de que su aviso quedo 'activado'. La cookie guarda el id del aviso ya celebrado.
+COOKIE_CELEBRADO = "club_celebrado"
+CELEBRAR_DIAS = 14
 
 
 async def ultima_de(persona_id) -> dict | None:
@@ -155,6 +160,14 @@ async def ultima_de(persona_id) -> dict | None:
         planes.log.error("pagos: no pude leer club_pago_solicitud (%s)", e)
         return None
     return dict(r) if r else None
+
+
+async def por_celebrar(persona_id, visto: str | None) -> dict | None:
+    """El aviso activado hace CELEBRAR_DIAS o menos que el socio aun no vio celebrado, o None."""
+    sol = await ultima_de(persona_id)
+    if not sol or sol["estado"] != "activado" or not sol["resuelto_en"] or str(sol["id"]) == (visto or ""):
+        return None
+    return sol if datetime.now(planes.LIMA) - sol["resuelto_en"] <= timedelta(days=CELEBRAR_DIAS) else None
 
 
 async def pendiente_de(persona_id) -> dict | None:
@@ -240,6 +253,9 @@ async def pagina(request: Request, codigo: str):
         return RedirectResponse("/activar", status_code=303)
     if await _ya_lo_incluye(s["persona_id"], datos, codigo):
         return RedirectResponse("/mi-plan", status_code=303)
+    if (await por_celebrar(s["persona_id"], request.cookies.get(COOKIE_CELEBRADO))
+            and (await suscripciones.plan_de(s["persona_id"]))["estado"] == "vigente"):
+        return RedirectResponse("/mi-plan", status_code=303)       # lo activo la cola manual: primero, las gracias
 
     ahora, hoy = datetime.now(planes.LIMA), suscripciones.hoy_lima()
     nombres = {x["codigo"]: x["nombre"].replace("{precio}", planes._num(x["precio_mensual"])) for x in datos["planes"]}

@@ -6,7 +6,7 @@
 {% block titulo %}Club de Contadores · Nuevos Negocios{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=13">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=14">
 {% endblock %}
 
 {% block barra %}
@@ -85,7 +85,8 @@
     <div class="hero">
       {% if s %}<p class="hola">{{ tx.hola.format(nombre=nombre) }}{% if s.distrito %} · {{ s.distrito }}{% endif %}</p>{% endif %}
       <h1>{% for w in pl.titular.split() %}<span>{{ w }}</span>{% endfor %}</h1>
-      <p class="linea">{{ pl.linea }}</p>
+      {# Encabezado, no enlace: kicker pequeño + h2 grande, sin borde, sin fondo, sin flecha. #}
+      <div class="linea nn-cab"><p class="kicker">{{ tx.nn_kicker }}</p><h2>{{ pl.linea }}</h2></div>
       {% if pl.destino %}<p class="cta-cab">{{ boton_plan(pl) }}</p>{% endif %}
       {% if vista %}
       <aside class="vista{% if not vista.real %} ejemplo{% endif %}" aria-label="{{ vista.titulo }}">
@@ -108,17 +109,20 @@
       <img src="/static/img/duilio.png" alt="" class="quien-foto">
       <h2 id="quienTit">{{ tx.quien_titulo }}</h2>
       <ul>{% for it in tx.quien_items %}<li>{{ it }}</li>{% endfor %}</ul>
+      <p class="quien-sub">{{ tx.quien_productos_titulo }}</p>
+      <ol class="quien-productos">{% for nom, url in tx.quien_productos %}<li><a href="{{ url }}" target="_blank" rel="noopener">{{ nom }}</a></li>{% endfor %}</ol>
+      <p class="quien-linea">{{ tx.quien_linea }}</p>
       <a class="quien-wa" href="https://wa.me/51967317946" target="_blank" rel="noopener">{{ tx.quien_whatsapp }}</a>
       {% if portal.cliente_ccpl %}{{ franja_ccpl("ccpl en-modal") }}{% endif %}
     </div></dialog>
     {% endif %}
     {% else %}
     <header class="plan-cab">
+      {# Bajo la pestaña de cada plan de pago, solo la oferta con su precio. Nunca bajo GRATIS. #}
+      {% if pl.oferta %}<p class="pl-oferta">{{ pl.oferta }}</p>{% endif %}
       <p class="precio"><b>S/ {{ pl.precio }}</b> {{ tx.al_mes }}</p>
       <h2>{{ pl.titular }}</h2>
       <p class="linea">{{ pl.linea }}</p>
-      {# La oferta (precio congelado) es de los planes de pago: nunca bajo GRATIS. #}
-      {% if portal.oferta %}<p class="pl-oferta">{{ portal.oferta }}</p>{% endif %}
       {% if pl.destino %}<p class="cta-cab">{{ boton_plan(pl) }}</p>{% endif %}
     </header>
     {% endif %}
