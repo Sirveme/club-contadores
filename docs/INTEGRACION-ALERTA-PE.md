@@ -106,6 +106,10 @@ Con la llave en el portapapeles (ver arriba):
 no se rompe nada (solo el worker deshace pausas), pero el comportamiento sería confuso.
 
 ### 5. Deploy del Club
+Este push sube juntas las entregas 16, 17, 18 y 19 (el `main` de GitHub está en la 15). Antes de
+hacerlo, en PGAdmin deben estar corridos, además del `alter_v25` del paso 3:
+`sql/alter_v24_bienvenida_ideas_embudo.sql`, `sql/plan_anual.sql` y los UPDATE sueltos de las
+entregas 16 y 17 (oferta hasta el 31 de diciembre, buzón de 10 / 20 / 50 clientes y titular del pago).
 ```
 git push https://github.com/Sirveme/club-contadores.git deploy-planes-19:main
 ```
@@ -149,7 +153,7 @@ De lo más suave a lo más fuerte. Cada nivel incluye los anteriores.
 |---|---|---|
 | Las pausas | `PAUSA_CUPO_ACTIVA` = `0` en **alertape-worker** (y en web) → Deploy | En el siguiente ciclo el worker reactiva todo lo pausado y vuelve al modo sombra. |
 | La integración | Quita `CLUB_ALERTA_KEY` del Club y de alertape-web → Deploy | Endpoints en 404, el botón desaparece, el panel vuelve a la anotación a mano. Los estudios ya vinculados conservan su último cupo. |
-| El cupo de un estudio vinculado | En la base de alerta.pe, para ese estudio: `UPDATE estudios_contables SET max_contribuyentes = COALESCE(max_previo_cupo, 50), cupo_origen = NULL, club_persona_id = NULL WHERE id = '…';` y en el Club `DELETE FROM club_alerta_vinculo WHERE persona_id = '…';` | Vuelve a ser un estudio de siempre. Hazlo con la pausa apagada, para que no quede nada pausado. |
+| La conexión de un estudio (desconectarlo; no hay pantalla, es por SQL) | En la base de alerta.pe, para ese estudio: `UPDATE estudios_contables SET max_contribuyentes = COALESCE(max_previo_cupo, 50), cupo_origen = NULL, club_persona_id = NULL WHERE id = '…';` y en el Club `DELETE FROM club_alerta_vinculo WHERE persona_id = '…';` | Vuelve a ser un estudio de siempre. Hazlo con la pausa apagada, para que no quede nada pausado. |
 | El código del Club | `git push … deploy-planes-17:main --force-with-lease` (o revertir el commit) | Vuelve la versión anterior. Las tablas de `alter_v25` no molestan. |
 | Las tablas del Club | PGAdmin: `sql/alter_v25_alerta_reversa.sql` (después de quitar la llave) | Borra vínculos, códigos y cola. |
 | El código de alerta.pe | Revertir el merge en GitHub (**Revert** en el PR) y esperar el deploy | Vuelve el código anterior. **Hazlo antes de revertir la migración.** |
@@ -176,7 +180,7 @@ Estudio» va a `/contadores`. La oferta al empresario no cambió.
 
 | Dónde | Antes | Ahora |
 |---|---|---|
-| Estado del buzón (`webapp/estados.py`: mi cuenta, resumen, panel del empresario, landing) | «Vigilado» | «En pausa» (manda sobre los demás estados) |
+| Estado del buzón (`webapp/estados.py`: mi cuenta, resumen, panel del empresario, landing) | «Vigilado» | «En pausa»: «Este buzón está en pausa por ahora. Lo que ya llegó se conserva y se retoma apenas tu contador lo reactive.» Lo lee también el empresario: no menciona plan ni límite |
 | Cartera, encabezado | «N cliente(s) en tu cartera» | añade «· K en pausa por el límite de tu plan» |
 | Cartera, tarjetas | sin marca | etiqueta «En pausa» y banner con enlace a `/limite` |
 | Excel de la cartera | estado «Activo»; total de clientes | estado «En pausa por límite del plan»; «(K en pausa por límite del plan)» y fila en el Resumen |
@@ -212,8 +216,18 @@ Estudio» va a `/contadores`. La oferta al empresario no cambió.
   fecha de vencimiento en los dos lados, palabras prohibidas en el texto visible, borrado de claves a
   los 90 días, rotación de llave, secretos en respuestas y logs, y reversa.
 
-## Pendiente / decisiones abiertas
+## Decisiones tomadas (2026-12-11)
 
-- Desvincular desde una pantalla (hoy es por SQL, ver Reversa).
+- Desconectar un estudio: por SQL (ver Reversa). Sin pantalla por ahora.
+- Las pantallas internas de alerta.pe (`/interno/cupos`, `/interno/salud`) conservan el vocabulario
+  técnico («cupo», «sombra», «worker»).
+- Borrado de claves SOL a los 90 días de pausa: el texto aprobado es «Si un RUC queda en pausa por el
+  límite de tu plan, conservamos sus datos cifrados. Si pasan 90 días sin reactivarlo, borramos la
+  clave SOL guardada, y te avisamos 7 días antes.» Se muestra en `/limite` cuando hay RUC en pausa
+  (los días salen de `CUPO_BORRAR_CLAVE_DIAS` y `CUPO_AVISO_CLAVE_DIAS`).
+
+## Pendiente
+
+- alerta.pe no tiene página de política de privacidad en su repositorio: falta decidir dónde vive
+  para llevar ahí ese mismo texto.
 - Avisar por WhatsApp o correo además del push (el aviso de pausa hoy es push + banner).
-- La política de privacidad de alerta.pe no menciona el borrado de claves SOL a los 90 días de pausa.
