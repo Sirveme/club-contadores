@@ -56,14 +56,15 @@
     {% if pago %}<p class="muro-nota">{{ tx.pago_en_revision.format(plan=pago.plan) }} <a href="/plan/{{ pago.codigo }}">{{ tx.pago_ver }} →</a></p>{% endif %}
 
     {% if buzon and buzon.alerta %}
-    {# Integración con alerta.pe (app/alerta.py): vincular con un código de un solo uso, o el uso REAL. #}
+    {# Integración con alerta.pe (app/alerta.py): conectar con un código de un solo uso, o el uso REAL.
+       Al socio se le dice «conectado» y «límite de tu plan» (nunca «vinculado» ni «cupo»). #}
     <div class="muro-nota buzon-alerta">
       {% if buzon.alerta.vinculado %}
         {% set u = buzon.alerta.uso %}
         <p>{% if u and not u.sin_dato %}{{ tx.buzon_uso.format(n=u.vigilados, cupo=u.cupo) }}{% else %}{{ tx.buzon_sin_dato.format(cupo=buzon.plan) }}{% endif %}
           {% if u and u.pausados_cupo %}<b>{{ tx.buzon_pausados.format(n=u.pausados_cupo) }}</b>{% endif %}</p>
         <p class="acciones"><a class="accion" href="{{ buzon.alerta.url }}/cartera" target="_blank" rel="noopener noreferrer">{{ tx.buzon_ir }} <i>↗</i></a>
-          {% if u and u.pausados_cupo %}<a class="accion sec" href="{{ buzon.alerta.url }}/cupo" target="_blank" rel="noopener noreferrer">{{ tx.buzon_cupo }}</a>{% endif %}</p>
+          {% if u and u.pausados_cupo %}<a class="accion sec" href="{{ buzon.alerta.url }}/limite" target="_blank" rel="noopener noreferrer">{{ tx.buzon_cupo }}</a>{% endif %}</p>
       {% else %}
         <p><b>{{ tx.buzon_incluye.format(n=buzon.plan) }}</b> {{ tx.buzon_paso }}</p>
         <form method="post" action="/mi-plan/alerta"><button type="submit" class="accion-boton">{{ tx.buzon_abrir }} ↗</button></form>

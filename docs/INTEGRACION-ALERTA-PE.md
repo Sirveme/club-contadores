@@ -79,7 +79,7 @@ Va **antes** del deploy: el código nuevo lee esas columnas.
    **Create pull request → Merge pull request → Confirm merge**.
 3. En Railway, proyecto ALERTAS.PE: espera a que `alertape-web` y `alertape-worker` terminen el
    deploy (pestaña **Deployments**, estado **Success**).
-4. Comprueba que está apagado: abre `https://alerta.pe/club/vincular` → debe dar **404**.
+4. Comprueba que está apagado: abre `https://alerta.pe/club/conectar` → debe dar **404**.
 5. Comprueba que nada cambió: entra a tu cartera y a `/interno/salud`. En `/interno/cupos` debe decir
    «sin llave (endpoints en 404)» y «MODO SOMBRA».
 
@@ -107,9 +107,9 @@ no se rompe nada (solo el worker deshace pausas), pero el comportamiento sería 
 
 ### 5. Deploy del Club
 ```
-git push https://github.com/Sirveme/club-contadores.git deploy-planes-18:main
+git push https://github.com/Sirveme/club-contadores.git deploy-planes-19:main
 ```
-Espera el deploy en Railway. Comprueba: `https://alerta.pe/club/vincular` ya **no** da 404
+Espera el deploy en Railway. Comprueba: `https://alerta.pe/club/conectar` ya **no** da 404
 (muestra «Este enlace se abre desde Mi plan del Club»).
 
 ### 6. Ensayo con la cuenta de prueba
@@ -117,8 +117,9 @@ Espera el deploy en Railway. Comprueba: `https://alerta.pe/club/vincular` ya **n
    «Tu plan incluye el buzón SUNAT/SUNAFIL de 10 clientes» y el botón «Abrir mi buzón en alerta.pe».
 2. Pulsa el botón. Llegas a alerta.pe. Crea la cuenta de contador con **el mismo DNI** de esa cuenta
    del Club (o entra, si ya existe con ese DNI).
-3. Revisa la pantalla de confirmación (plan, cupo, cuántos RUC quedarían en pausa) y pulsa
-   «Vincular mi estudio».
+3. Revisa la pantalla de confirmación (plan, fecha de vencimiento y cuántos RUC quedarían en
+   pausa) y pulsa «Conectar mi estudio». La fecha «Vence el…» debe ser la misma que viste en
+   «Mi plan» del Club.
 4. Vuelve al Club: `/mi-plan` debe decir «Tu buzón en alerta.pe: vigilas N de M clientes».
 5. En `/panel/suscripciones` debe aparecer en «Buzón en alerta.pe (automático)», con aviso «al día».
 6. Prueba negativa: genera otro código con otra cuenta del Club y ábrelo en alerta.pe con una
@@ -176,17 +177,29 @@ Estudio» va a `/contadores`. La oferta al empresario no cambió.
 | Dónde | Antes | Ahora |
 |---|---|---|
 | Estado del buzón (`webapp/estados.py`: mi cuenta, resumen, panel del empresario, landing) | «Vigilado» | «En pausa» (manda sobre los demás estados) |
-| Cartera, encabezado | «N cliente(s) en tu cartera» | añade «· K en pausa por cupo» |
-| Cartera, tarjetas | sin marca | etiqueta «En pausa por cupo» y banner con enlace a `/cupo` |
-| Excel de la cartera | estado «Activo»; total de clientes | estado «Pausado por cupo»; «(K en pausa por cupo)» y fila en el Resumen |
-| Grupos (`/`), encabezado | «N cliente(s)» | añade «· K en pausa por cupo» |
-| Grupo, tarjetas | sin marca | etiqueta «En pausa por cupo» |
-| Vista masiva (`/contribuyentes`), columna Estado | «activo» | «en pausa por cupo» |
-| Salud del worker (`/interno/salud`) | contaría como «no se pudo leer» con el tiempo | «en pausa por cupo»; no cuenta como fallo |
-| «Actualizar ahora» | marcaba el pedido | responde 409 «está en pausa por cupo» y no lo marca |
-| Alta de clientes y conectar RUC (topes) | «límite de tu plan… sube de plan» | en estudios gestionados: «Tu cupo lo da tu plan del Club»; el tope vale aunque sea 0 |
-| Mi cuenta (acción principal) y `/pagar` | «Activar mi plan · S/35» | en estudios gestionados: «Ver mi cupo»; `/pagar` lleva a `/cupo` |
+| Cartera, encabezado | «N cliente(s) en tu cartera» | añade «· K en pausa por el límite de tu plan» |
+| Cartera, tarjetas | sin marca | etiqueta «En pausa» y banner con enlace a `/limite` |
+| Excel de la cartera | estado «Activo»; total de clientes | estado «En pausa por límite del plan»; «(K en pausa por límite del plan)» y fila en el Resumen |
+| Grupos (`/`), encabezado | «N cliente(s)» | añade «· K en pausa por el límite de tu plan» |
+| Grupo, tarjetas | sin marca | etiqueta «En pausa» |
+| Vista masiva (`/contribuyentes`), columna Estado | «activo» | «en pausa por límite del plan» |
+| Salud del worker (`/interno/salud`, interna) | contaría como «no se pudo leer» con el tiempo | «en pausa por cupo»; no cuenta como fallo |
+| «Actualizar ahora» | marcaba el pedido | responde 409 «está en pausa por el límite del plan» y no lo marca |
+| Alta de clientes y conectar RUC (topes) | «límite de tu plan… sube de plan» | en estudios gestionados: «Tu plan permite vigilar N RUC · te quedan K»; el tope vale aunque sea 0 |
+| Mi cuenta (acción principal) y `/pagar` | «Activar mi plan · S/35» | en estudios gestionados: «Ver el límite de mi plan»; `/pagar` lleva a `/limite` |
 | Worker: ciclo de fondo, pedidos manuales y `run_scraper.py` | leían todo lo ACTIVO | no leen los pausados; el latido cuenta solo lo que se lee |
+
+## Palabras y fechas
+
+- **Palabras.** En el código y en la base se dice «cupo» y «vinculado». En todo lo que lee el contador
+  se dice «límite de tu plan» y «conectado» (por eso las rutas son `/limite` y `/club/conectar`).
+  «Sombra» y «worker» solo aparecen en las pantallas internas de alerta.pe (`/interno/cupos`,
+  `/interno/salud`). El ensayo de punta a punta revisa el texto visible de cada pantalla.
+- **Fechas.** Los dos sistemas deciden por DÍAS de Lima y cada fecha vale completa: el plan que
+  «vence el 10 de enero» sigue vigente hasta las 23:59 de Lima del 10 y pasa a gracia a las 00:00
+  del 11; la gracia y la prueba de alerta.pe se acaban igual, a las 00:00 de Lima del día siguiente.
+  alerta.pe escribe la fecha igual que el Club («10 de enero de 2027»). El mismo borde (23:59 y
+  00:00, con los instantes en UTC) está en `tests/test_alerta.py` y en `test_cupos.py` de alerta.pe.
 
 ## Ensayos
 
@@ -195,7 +208,9 @@ Estudio» va a `/contadores`. La oferta al empresario no cambió.
 - De punta a punta (los dos sistemas en local, cada uno con su base de prueba): migración sobre el
   esquema actual, firma, vinculación (DNI ajeno, código vencido, usado, 5 intentos), sombra, pausa,
   «Mantener», subir y bajar de plan, reintentos con alerta.pe caída, gracia y vencimiento, fin de la
-  prueba, borrado de claves a los 90 días, rotación de llave, secretos en respuestas y logs, y reversa.
+  prueba (con su borde de 23:59 y 00:00 de Lima), las variantes de la pantalla de conectar, la misma
+  fecha de vencimiento en los dos lados, palabras prohibidas en el texto visible, borrado de claves a
+  los 90 días, rotación de llave, secretos en respuestas y logs, y reversa.
 
 ## Pendiente / decisiones abiertas
 

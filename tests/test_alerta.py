@@ -4,11 +4,12 @@
 import os
 import sys
 import unittest
+from datetime import date, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.pop("DATABASE_URL", None)
 
-from app import alerta  # noqa: E402
+from app import alerta, suscripciones  # noqa: E402
 
 LLAVE = "k" * 40
 # El MISMO vector está en C:\\alertape-repo\\test_cupos.py: si uno de los dos lados cambia la firma, falla.
@@ -56,6 +57,39 @@ class TestFirma(unittest.TestCase):
         self.assertEqual(alerta.llaves()[0], nueva.encode())            # se firma con la nueva
         del os.environ["CLUB_ALERTA_KEY_ANTERIOR"]
         self.assertFalse(alerta.firma_valida(c[alerta.CABECERA_FECHA], c[alerta.CABECERA_FIRMA], "GET", "/r?x=1", b"", ahora=9))
+
+
+# El MISMO borde está en C:\\alertape-repo\\test_cupos.py (BORDE): un plan que «vence el 10 de enero de
+# 2027» con 7 días de gracia. Los instantes van en UTC, como los da el servidor.
+# (instante, estado que dice el Club, RUC que deja vigilar alerta.pe con un plan de 10)
+BORDE = [
+    ("2027-01-11T04:59:00+00:00", "vigente", 10),    # 10/01 23:59 de Lima: último minuto del plan
+    ("2027-01-11T05:00:00+00:00", "gracia", 10),     # 11/01 00:00 de Lima: empieza la gracia
+    ("2027-01-18T04:59:00+00:00", "gracia", 10),     # 17/01 23:59 de Lima: último minuto de la gracia
+    ("2027-01-18T05:00:00+00:00", "sin_plan", 0),    # 18/01 00:00 de Lima: se acabó
+]
+
+
+class TestBordeDeDia(unittest.TestCase):
+    """23:59 y 00:00 de Lima: el Club y alerta.pe cambian de estado en el mismo minuto."""
+    FILAS = [{"plan_codigo": "p5", "inicio": date(2026, 12, 10), "vence": date(2027, 1, 10), "precio_congelado": None}]
+    ORDEN = {"gratis": 0, "p5": 1}
+
+    def test_hoy_es_el_dia_de_lima(self):
+        self.assertEqual(suscripciones.hoy_lima(datetime.fromisoformat("2027-01-11T04:59:00+00:00")), date(2027, 1, 10))
+        self.assertEqual(suscripciones.hoy_lima(datetime.fromisoformat("2027-01-11T05:00:00+00:00")), date(2027, 1, 11))
+
+    def test_estado_del_plan_en_el_borde(self):
+        for instante, estado, rucs in BORDE:
+            e = suscripciones.estado(self.FILAS, self.ORDEN, suscripciones.hoy_lima(datetime.fromisoformat(instante)), 7)
+            self.assertEqual(e["estado"], estado, instante)
+            # Lo que se le manda a alerta.pe: las mismas dos fechas mientras hay plan; después, nada (0 RUC).
+            self.assertEqual((e["vence"], e["gracia_hasta"]),
+                             (date(2027, 1, 10), date(2027, 1, 17)) if rucs else (None, None), instante)
+
+    def test_la_fecha_se_escribe_igual_que_en_alerta_pe(self):
+        self.assertEqual(suscripciones.fecha_larga(date(2027, 1, 10)), "10 de enero de 2027")
+        self.assertEqual(suscripciones.fecha_larga(date(2026, 9, 1)), "1 de setiembre de 2026")
 
 
 class TestCola(unittest.TestCase):

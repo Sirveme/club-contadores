@@ -32,8 +32,11 @@ MESES_ES = ["", "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", 
             "setiembre", "octubre", "noviembre", "diciembre"]
 
 
-def hoy_lima() -> date:
-    return datetime.now(planes.LIMA).date()
+def hoy_lima(ahora: datetime | None = None) -> date:
+    """El día de HOY en Lima. Todo el plan se decide por días de Lima y cada fecha vale completa:
+    el plan que «vence el 10» sigue vigente hasta las 23:59 de Lima del 10 y pasa a gracia a las 00:00
+    del 11. alerta.pe aplica la misma regla (cupos.dia_lima). `ahora`: un instante con zona, para ensayos."""
+    return (ahora.astimezone(planes.LIMA) if ahora else datetime.now(planes.LIMA)).date()
 
 
 def fecha_larga(d: date) -> str:

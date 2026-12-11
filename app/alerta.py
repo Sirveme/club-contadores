@@ -183,7 +183,7 @@ async def abrir_buzon(request: Request):
     if mi["estado"] == "sin_plan" or not suscripciones.clientes_buzon(await suscripciones._contexto(), mi["codigo"]):
         return RedirectResponse("/mi-plan", status_code=303)            # su plan no trae buzón: nada que vincular
     codigo = await crear_codigo(s["persona_id"])
-    return RedirectResponse(f"{base_alerta()}/club/vincular?c={codigo}", status_code=303,
+    return RedirectResponse(f"{base_alerta()}/club/conectar?c={codigo}", status_code=303,
                             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 
 
@@ -454,6 +454,7 @@ async def para_panel() -> dict | None:
         "ORDER BY v.vinculado_en DESC LIMIT 300")]
     usos = await uso_de([f["pid"] for f in filas])
     for f in filas:
+        f["vinculado_dia"] = f["vinculado_en"].astimezone(planes.LIMA).date()    # día de Lima, no el de UTC
         f["uso"] = usos.get(f["pid"]) or {}
         f["al_dia"] = f["enviado_version"] is not None and f["enviado_version"] >= f["version"]
     pendientes = await db._pool.fetchval("SELECT count(DISTINCT persona_id) FROM club_alerta_cola WHERE enviado_en IS NULL")

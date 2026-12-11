@@ -84,10 +84,10 @@
         {% endif %}</p>
 
       {% if persona_alerta is not none %}
-      {# Vinculado con alerta.pe (app/alerta.py): el cupo lo aplica alerta.pe; aquí solo se lee el uso real. #}
-      <p style="margin:0">Buzón SUNAT y SUNAFIL · <b>vinculado con alerta.pe</b>: su plan da <b>{{ p.buzon_plan }}</b> cliente(s);
+      {# Conectado con alerta.pe (app/alerta.py): el límite lo aplica alerta.pe; aquí solo se lee el uso real. #}
+      <p style="margin:0">Buzón SUNAT y SUNAFIL · <b>conectado con alerta.pe</b>: su plan da <b>{{ p.buzon_plan }}</b> cliente(s);
         {% if persona_alerta.sin_dato %}aún sin lectura de uso.
-        {% else %}vigila de verdad <b>{{ persona_alerta.vigilados }}</b>{% if persona_alerta.pausados_cupo %} · <b style="color:var(--warn)">{{ persona_alerta.pausados_cupo }} en pausa por cupo</b>{% endif %}{% if persona_alerta.pausaria_sombra %} · {{ persona_alerta.pausaria_sombra }} se pausarían (modo sombra){% endif %}{% if persona_alerta.error_credencial %} · {{ persona_alerta.error_credencial }} con error de clave{% endif %}.
+        {% else %}vigila de verdad <b>{{ persona_alerta.vigilados }}</b>{% if persona_alerta.pausados_cupo %} · <b style="color:var(--warn)">{{ persona_alerta.pausados_cupo }} en pausa por el límite de su plan</b>{% endif %}{% if persona_alerta.pausaria_sombra %} · {{ persona_alerta.pausaria_sombra }} se pausarían al encender la pausa{% endif %}{% if persona_alerta.error_credencial %} · {{ persona_alerta.error_credencial }} con error de clave{% endif %}.
         {% endif %}{% if persona_alerta.viejo %} <span style="color:var(--muted)">(último dato guardado; no se pudo refrescar)</span>{% endif %}</p>
       {% elif p.buzon_plan or p.buzon.clientes %}
       <form class="ver-acciones" method="post" action="/panel/suscripciones/buzon" style="align-items:end">
@@ -203,7 +203,7 @@
   {% if alerta %}
   <section class="panel" aria-label="alerta.pe" style="margin-bottom:12px">
     <header class="panel-cab"><b{% if alerta.atascados %} style="color:var(--warn)"{% endif %}>Buzón en alerta.pe (automático)</b>
-      <span>Socios vinculados: su cupo lo fija su plan y alerta.pe lo aplica sola. El uso se lee de allá (caché de 5 minutos).
+      <span>Socios conectados: el límite lo fija su plan y alerta.pe lo aplica sola. El uso se lee de allá (caché de 5 minutos).
         {% if alerta.pendientes %}· {{ alerta.pendientes }} aviso(s) por enviar{% endif %}</span></header>
     {% if alerta.atascados %}
     <div class="panel-cuerpo"><div class="msg err"><b>Avisos que no logran llegar a alerta.pe</b> (se siguen reintentando solos):
@@ -211,10 +211,10 @@
     {% endif %}
     {% if alerta.vinculados %}
     <div class="tabla-wrap"><table class="tabla">
-      <thead><tr><th>Socio</th><th>DNI</th><th>Vinculado</th><th>Cupo hoy</th><th>Vigila</th><th>En pausa</th><th>Pausaría (sombra)</th><th>Aviso</th><th></th></tr></thead>
+      <thead><tr><th>Socio</th><th>DNI</th><th>Conectado</th><th>Límite hoy</th><th>Vigila</th><th>En pausa</th><th>Se pausarían</th><th>Aviso</th><th></th></tr></thead>
       <tbody>
       {% for x in alerta.vinculados %}
-        <tr><td>{{ x.nombre or "Sin nombre" }}</td><td class="mono">{{ x.dni }}</td><td class="mono">{{ d(x.vinculado_en.date()) }}</td>
+        <tr><td>{{ x.nombre or "Sin nombre" }}</td><td class="mono">{{ x.dni }}</td><td class="mono">{{ d(x.vinculado_dia) }}</td>
           <td class="mono">{{ x.uso.cupo if x.uso.cupo is defined and x.uso.cupo is not none else "—" }}</td>
           <td class="mono"><b>{{ x.uso.vigilados if x.uso.vigilados is defined else "—" }}</b></td>
           <td class="mono"{% if x.uso.pausados_cupo %} style="color:var(--warn)"{% endif %}>{{ x.uso.pausados_cupo if x.uso.pausados_cupo is defined else "—" }}</td>
@@ -224,13 +224,13 @@
       {% endfor %}
       </tbody>
     </table></div>
-    {% else %}<div class="panel-cuerpo"><p style="margin:0">Aún no hay socios vinculados con alerta.pe.</p></div>{% endif %}
+    {% else %}<div class="panel-cuerpo"><p style="margin:0">Aún no hay socios conectados con alerta.pe.</p></div>{% endif %}
   </section>
   {% endif %}
 
   <section class="panel" aria-label="Buzón por activar" style="margin-bottom:12px">
     <header class="panel-cab"><b{% if t.buzon_activar %} style="color:var(--warn)"{% endif %}>Buzón por activar en alerta.pe</b>
-      <span>Socios cuyo plan trae buzón y aún no lo tienen completo{% if alerta %} y que NO están vinculados (anotación a mano){% endif %}. Actívalo allá y anótalo en la ficha del socio.</span></header>
+      <span>Socios cuyo plan trae buzón y aún no lo tienen completo{% if alerta %} y que NO están conectados (anotación a mano){% endif %}. Actívalo allá y anótalo en la ficha del socio.</span></header>
     {% if t.buzon_activar %}
     <div class="tabla-wrap"><table class="tabla">
       <thead><tr><th>Socio</th><th>DNI</th><th>WhatsApp</th><th>Plan</th><th>Clientes de su plan</th><th>Ya activados</th><th></th></tr></thead>
