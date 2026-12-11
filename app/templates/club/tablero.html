@@ -6,7 +6,7 @@
 {% block titulo %}Club de Contadores · Nuevos Negocios{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=12">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=13">
 {% endblock %}
 
 {% block barra %}
@@ -38,8 +38,9 @@
     {% if it.nota %}<p class="nota">{{ it.nota }}</p>{% endif %}
     {% if it.video %}<video class="medio" controls preload="none" playsinline{% if it.imagen %} poster="{{ it.imagen }}"{% endif %} src="{{ it.video }}"></video>
     {% elif it.imagen %}<img class="medio" src="{{ it.imagen }}" alt="" loading="lazy">{% endif %}
-    {% if it.url or it.video_enlace %}<p class="acciones">
+    {% if it.url or it.video_enlace or it.demo %}<p class="acciones">
       {% if it.url %}<a class="accion" href="{{ it.url }}"{% if it.externa %} target="_blank" rel="noopener"{% endif %}>{{ it.boton }} <i>{{ "↗" if it.externa else "→" }}</i></a>{% endif %}
+      {% if it.demo %}<a class="accion sec demo" href="{{ it.demo }}">▶ {{ tx.ver_en_accion }}</a>{% endif %}
       {% if it.video_enlace %}<a class="accion sec" href="{{ it.video_enlace }}" target="_blank" rel="noopener">▶ {{ tx.ver_video }}</a>{% endif %}
     </p>{% endif %}
   </div>
@@ -71,7 +72,6 @@
   </a>
   {% endif %}
   {% if pago %}<a class="mi-plan-aviso pl-{{ pago.codigo }}" href="/plan/{{ pago.codigo }}"><b>{{ tx.pago_en_revision.format(plan=pago.plan) }}</b><i>{{ tx.pago_ver }} →</i></a>{% endif %}
-  {% if portal.oferta %}<p class="pl-oferta">{{ portal.oferta }}</p>{% endif %}
 
   {% if por_activar %}
   <a class="aviso-activar" href="/activar"><b>Crea tu clave</b> para seguir entrando con tu DNI. Tu registro y tu Directorio se conservan. <i>Activar mi cuenta →</i></a>
@@ -117,6 +117,8 @@
       <p class="precio"><b>S/ {{ pl.precio }}</b> {{ tx.al_mes }}</p>
       <h2>{{ pl.titular }}</h2>
       <p class="linea">{{ pl.linea }}</p>
+      {# La oferta (precio congelado) es de los planes de pago: nunca bajo GRATIS. #}
+      {% if portal.oferta %}<p class="pl-oferta">{{ portal.oferta }}</p>{% endif %}
       {% if pl.destino %}<p class="cta-cab">{{ boton_plan(pl) }}</p>{% endif %}
     </header>
     {% endif %}

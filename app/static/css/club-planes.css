@@ -195,6 +195,8 @@ dialog.quien::backdrop { background: rgb(0 0 0 / .68); }
   text-decoration: none; font-weight: 600; font-size: .93em; }
 .tarjeta .accion i { font-style: normal; color: var(--pl); }
 .tarjeta .accion.sec { border-color: var(--grid); background: transparent; color: var(--muted); }
+.tarjeta .accion.demo { color: var(--fg); border-color: color-mix(in srgb, var(--pl) 45%, var(--grid)); }
+.plan-cab .pl-oferta { margin-top: .45em; justify-self: start; max-width: 34em; }
 /* Lo heredado del plan anterior va mas sobrio: lo que destaca es lo que este plan suma. */
 .plan h3.incluye { margin: .5em 0 -.3em; font: 600 .82em var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .plan h3.incluye a { text-decoration: none; border-bottom: 1px dotted var(--faint); }

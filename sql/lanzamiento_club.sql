@@ -76,16 +76,22 @@ INSERT INTO club_config (clave, valor, descripcion) VALUES
     ('oferta_hasta', '2026-12-25', 'Último día de la oferta (AAAA-MM-DD, hora de Lima).'),
     ('gracia_dias', '7', 'Días de gracia tras el vencimiento.'),
     ('futuro_titulo', '', 'Vacío = sin sección de lo que viene.'),
-    ('futuro_linea', '', 'Vacío = sin sección de lo que viene.'),
-    ('mostrar_cliente_ccpl', '1', '1 = la portada muestra la franja del Colegio de Contadores Públicos de Loreto (cliente de Facturalo.pro). 0 = la oculta.')
+    ('futuro_linea', '', 'Vacío = sin sección de lo que viene.')
 ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, actualizado_en = now();
+
+-- Franja del Colegio: nace APAGADA (0) y se enciende a mano. DO NOTHING: volver a correr este script
+-- no la apaga si ya la encendiste. Encender: UPDATE club_config SET valor = '1', actualizado_en = now()
+-- WHERE clave = 'mostrar_cliente_ccpl';
+INSERT INTO club_config (clave, valor, descripcion) VALUES
+    ('mostrar_cliente_ccpl', '0', '1 = la portada muestra la franja del Colegio de Contadores Públicos de Loreto (cliente de Facturalo.pro). 0 = la oculta.')
+ON CONFLICT (clave) DO NOTHING;
 
 COMMIT;
 
 -- VERIFICACION (solo lectura). Esperado:
 --   planes activos: gratis, p5, p15, p55
 --   gratis: nn, ficha_ruc, ruc_suelto | p5: nn_distritos, verificador, ssco_lote, sire | p15: nn_distritos, buzon | p55: nn_distritos, buzon
---   acceso_por_plan = 1, oferta_hasta = 2026-12-25, gracia_dias = 7, mostrar_cliente_ccpl = 1
+--   acceso_por_plan = 1, oferta_hasta = 2026-12-25, gracia_dias = 7, mostrar_cliente_ccpl = 0 (o 1 si ya la encendiste)
 SELECT codigo, activo FROM club_plan ORDER BY orden;
 SELECT plan_codigo, herramienta, orden, activo FROM club_plan_herramienta ORDER BY plan_codigo, orden;
 SELECT clave, valor FROM club_config WHERE clave IN ('acceso_por_plan', 'oferta_hasta', 'oferta_texto', 'gracia_dias', 'futuro_titulo', 'mostrar_cliente_ccpl') ORDER BY clave;

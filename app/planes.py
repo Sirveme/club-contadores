@@ -54,12 +54,17 @@ def _sire_abierto() -> bool:
 #   url     : destino del boton de la tarjeta ("" = sin boton propio; queda el boton del plan).
 #             {nn_url} lo rellena el portal; "config:clave" toma el valor de club_config.
 #   cuenta  : True = pide sesion (sin sesion, el mismo boton lleva a entrar).
+#   demo    : boton secundario "Ver en accion": abre la herramienta REAL ya consultando RUC_DEMO, sin
+#             cuenta (/verificador?ruc= escribe el RUC y consulta solo). Solo si el Verificador esta abierto.
+RUC_DEMO = "20615446565"
 HERRAMIENTAS = {
     "nn":           {"icono": "chart",  "lista": lambda c: True, "url": "{nn_url}", "cuenta": True},
-    "ficha_ruc":    {"icono": "search", "lista": lambda c: enlace_ok(c.get("ficha_ruc_url")), "url": "config:ficha_ruc_url"},
+    "ficha_ruc":    {"icono": "search", "lista": lambda c: enlace_ok(c.get("ficha_ruc_url")), "url": "config:ficha_ruc_url",
+                     "demo": f"/verificador?ruc={RUC_DEMO}&ficha=1"},        # la extension no tiene version web: su ficha
     "nn_distritos": {"icono": "pin",    "lista": lambda c: DISTRITOS_ABIERTO and c.get("_distritos") != "0",
                      "url": "/mis-distritos", "cuenta": True},
-    "ruc_suelto":   {"icono": "search", "lista": lambda c: _verificador_abierto(), "url": "/verificador"},
+    "ruc_suelto":   {"icono": "search", "lista": lambda c: _verificador_abierto(), "url": "/verificador",
+                     "demo": f"/verificador?ruc={RUC_DEMO}"},
     "verificador":  {"icono": "shield", "lista": lambda c: _verificador_abierto(), "url": "/verificador"},
     "ssco_lote":    {"icono": "layers", "lista": lambda c: _verificador_abierto(), "url": "/verificador"},
     "sire":         {"icono": "grid",   "lista": lambda c: _sire_abierto(), "url": "/sire"},
@@ -74,7 +79,7 @@ TEXTOS = {
     "cifra": "{n} negocios nuevos en {lugar} · {mes}",
     "foto_alt": "Duilio Restuccia, del Club de Contadores",
     "foto_pie": "Duilio Restuccia · Ex SUNAT",
-    "quien_soy": "Quién soy",
+    "quien_soy": "Mira quién soy",
     "quien_titulo": "Duilio Restuccia",
     "quien_items": ["18 años en SUNAT: RUC, comprobantes, centro de cómputo y notificaciones",
                     "25 años desarrollando sistemas",
@@ -94,6 +99,7 @@ TEXTOS = {
     "vista_nota_ejemplo": "Empresas ficticias, solo para mostrarte cómo se ve.",
     "incluye": "Incluye todo lo del plan {plan}",
     "ver_video": "Ver video",
+    "ver_en_accion": "Ver en acción",
     "ver_distrito": "Ver mi distrito",
     "wa_msg": "Hola, quiero el plan {plan} del Club de Contadores.",
     "wa_renovar": "Hola, quiero renovar mi plan {plan} del Club de Contadores.",
@@ -302,11 +308,12 @@ def armar_portal(datos: dict, iconos: dict, *, nn_url: str, con_sesion: bool, en
             boton = fmt(h["boton"]) if url else ""
             if url and reg.get("cuenta") and not con_sesion:
                 url = entrar                     # el boton dice lo mismo; sin sesion pasa primero por el ingreso
+            demo = reg.get("demo", "") if _verificador_abierto() else ""
             video = h["video"].strip()
             tarjetas.append({
                 "herramienta": h["herramienta"], "propia": h["propia"], "titulo": fmt(h["titulo"]),
                 "beneficio": fmt(h["beneficio"]), "nota": fmt(h["nota"]),
-                "url": url if boton else "", "boton": boton, "externa": url.startswith("http"),
+                "url": url if boton else "", "boton": boton, "externa": url.startswith("http"), "demo": demo,
                 "imagen": h["imagen"].strip() if _medio(h["imagen"].strip(), (".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif")) else "",
                 "video": video if _medio(video, (".mp4", ".webm")) else "",          # se reproduce en la tarjeta
                 "video_enlace": video if enlace_ok(video) and not _medio(video, (".mp4", ".webm")) else "",

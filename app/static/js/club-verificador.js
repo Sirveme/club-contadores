@@ -7,6 +7,8 @@
   const RUC = /(?<!\d)(10|15|17|20)\d{9}(?!\d)/g;
   const ORDEN = { rojo: 0, amarillo: 1, gris: 2, verde: 3 };
   let datos = null, filtro = "todos", orden = { col: "semaforo", asc: true };
+  let abrirFicha = false;   // ?ficha=1: al llegar el resultado, abre el detalle de la fila (la ficha del RUC)
+  const abiertas = new Set(); // RUC con el detalle abierto: sobrevive a repintar (orden, filtro, modulo de riesgo)
   // Reglas del riesgo SSCO (modulo compartido, se carga aparte; si falla, el resto del Verificador sigue igual).
   let lote = null, feriados = new Set();
   import("/static/js/riesgo-lote.js?v=2").then(async (m) => { lote = m; feriados = await m.cargarFeriados(); m.montar(); if (datos) pintar(); }).catch(() => {});
@@ -116,10 +118,11 @@
       const u = f.distrito;
       const dis = u ? `<span class="ver-dist" title="Ubigeo ${esc(f.ubigeo)} · ${esc(u.departamento)} / ${esc(u.provincia)} / ${esc(u.distrito)}">${esc(u.distrito)}</span>`
                     : `<span class="faint">—</span>`;
-      return `<tr class="fila ${f.semaforo}" data-ruc="${f.ruc}" tabindex="0" aria-expanded="false">
+      const ab = abiertas.has(f.ruc);
+      return `<tr class="fila ${f.semaforo}" data-ruc="${f.ruc}" tabindex="0" aria-expanded="${ab}">
           <td class="mono ruc" data-l="RUC">${f.ruc}</td><td class="rs" data-l="Razón social">${esc(f.razon_social || "")}</td>
           <td data-l="Estado">${est}</td><td data-l="Condición">${con}</td><td data-l="Distrito">${dis}</td>${cols.map((c) => celdaMarca(f, c)).join("")}</tr>
-        <tr class="det" hidden><td colspan="${5 + cols.length}">${detalle(f)}</td></tr>`;
+        <tr class="det"${ab ? "" : " hidden"}><td colspan="${5 + cols.length}">${detalle(f)}</td></tr>`;
     }).join("") || `<tr><td colspan="${5 + cols.length}" class="faint">Ningún RUC con ese filtro.</td></tr>`;
   }
 
@@ -143,6 +146,7 @@
     if (e.target.closest(".ver-acc")) return;
     const tr = e.target.closest("tr.fila"); if (!tr) return;
     const det = tr.nextElementSibling; det.hidden = !det.hidden; tr.setAttribute("aria-expanded", String(!det.hidden));
+    if (det.hidden) abiertas.delete(tr.dataset.ruc); else abiertas.add(tr.dataset.ruc);
   });
   $("cuerpo").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("tr.fila")) e.target.click(); });
   $("cab").addEventListener("click", (e) => {
@@ -177,7 +181,7 @@
         ? ` <a href="${esc(d.url)}">${esc(d.boton)} →</a>` : "";
       msg("vMsg", esc(d.error || "No pudimos verificar.") + enlace, d.accion === "plan" ? "info" : "err"); return;
     }
-    datos = d; filtro = "todos"; orden = { col: "semaforo", asc: true };
+    datos = d; filtro = "todos"; orden = { col: "semaforo", asc: true }; abiertas.clear();
     document.querySelectorAll(".ver-filtros button[data-f]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.f === "todos")));
     $("buscar").value = "";
     const avisos = [];
@@ -187,7 +191,11 @@
     const alertas = d.filas.filter((f) => f.semaforo === "rojo").length;
     $("resumen").textContent = `${d.filas.length} RUC · ${alertas} con alerta${d.datos_al ? " · datos al " + d.datos_al : ""}${(d.columnas.find((c) => c.codigo === "ssco") || {}).corte ? " · SSCO al " + d.columnas.find((c) => c.codigo === "ssco").corte : ""}`;
     $("resultado").hidden = false;
+    if (abrirFicha && d.filas.length) abiertas.add(d.filas[0].ruc);
+    abrirFicha = false;
     pintar();
+    const tr1 = abiertas.size && document.querySelector("#cuerpo tr.fila");
+    if (tr1) { tr1.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     $("resultado").scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
@@ -213,6 +221,7 @@
 
   // ?ruc=20XXXXXXXXX (p. ej. "Ver más" de la extensión Ficha RUC): lo escribe y lo verifica solo.
   // Un RUC siempre es libre (sin cuenta). Luego se limpia la URL: el RUC no queda en la barra.
+  // &ficha=1 ("Ver en acción" de la tarjeta Ficha RUC del Club): ademas abre el detalle de la fila.
   // ?ruc=...&riesgo=1 (boton "Verificar SSCO por fecha" de la extension): no consulta nada; deja el RUC puesto en
   // "¿Cuánto IGV está en riesgo?" y el cursor en la fecha de emisión.
   const params = new URLSearchParams(location.search), pedido = params.get("ruc");
@@ -223,6 +232,7 @@
     $("rgFecha").focus({ preventScroll: true });
   } else if (pedido && /^(10|15|17|20)\d{9}$/.test(pedido)) {
     $("rucs").value = pedido;
+    abrirFicha = params.get("ficha") === "1";
     contar();
     history.replaceState(null, "", location.pathname);
     $("fVer").requestSubmit();
