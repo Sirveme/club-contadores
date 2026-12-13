@@ -53,6 +53,8 @@ TX = {
     "e_oferta": "Esa oferta ya no está disponible.",
     # Complementos: clientes y asistentes extra, pagados junto con el plan (app/complementos.py)
     "x_titulo": "Suma a tu plan",
+    "x_tienes": "Tienes {n} {que}: los mantenemos si renuevas con ellos.",
+    "x_tienes_uno": "Tienes {n} {que}: lo mantenemos si renuevas con él.",
     "x_ayuda": "Se pagan junto con tu plan, en un solo pago, y duran lo mismo que este periodo.",
     "x_cada_mes": "S/ {precio} al mes cada uno",
     "x_cada_anio": "S/ {precio} al año cada uno",
@@ -319,10 +321,23 @@ async def pagina(request: Request, codigo: str):
     # Complementos (clientes y asistentes extra, app/complementos.py): se pagan JUNTO con el plan, en un
     # solo monto que calcula el servidor. Solo con un plan que trae buzón, en mensual o anual.
     from . import complementos
-    extras = None
-    if periodo in ("mensual", "anual") and suscripciones.clientes_buzon(await suscripciones._contexto(), codigo):
-        extras = await complementos.para_pago(dict(request.query_params), prop["meses"])
-    q_extras = "&".join(f"{o['campo']}={o['cantidad']}" for o in extras["opciones"] if o["cantidad"]) if extras else ""
+    extras, tienes, pedidas = None, [], False
+    ctx = await suscripciones._contexto()
+    if periodo in ("mensual", "anual") and suscripciones.clientes_buzon(ctx, codigo):
+        pedido_url = dict(request.query_params)
+        pedidas = any(c in pedido_url for c in complementos.CAMPOS)          # el socio ya eligió cantidades (aunque sean 0)
+        if prop["tipo"] == "renovacion":
+            # Al renovar se precarga lo que ya tiene vigente; puede editarlo hasta 0 y ve el total antes de pagar.
+            vig = await complementos.vigentes(s["persona_id"], hoy, ctx["gracia"])
+            tienes = [TX["x_tienes_uno" if n == 1 else "x_tienes"].format(n=n, que=f"{tipo} extra" if n == 1 else f"{tipo}s extra")
+                      for tipo, n in (("cliente", vig["cliente"]), ("asistente", vig["asistente"])) if n]
+            if not pedidas:
+                pedido_url.update({"clientes": min(vig["cliente"], complementos.CANTIDAD_MAX),
+                                   "asistentes": min(vig["asistente"], complementos.CANTIDAD_MAX)})
+        extras = await complementos.para_pago(pedido_url, prop["meses"])
+    # En los enlaces Mensual / Anual viajan las cantidades elegidas, también los ceros (para no volver a precargar).
+    q_extras = ("&".join(f"{o['campo']}={o['cantidad']}" for o in extras["opciones"] if o["cantidad"] or pedidas)
+                if extras else "")
     monto = planes._num(prop["total"] + (extras["total"] if extras else 0))
     actual = prop["anterior"]
     if periodo == "completar":
@@ -356,7 +371,7 @@ async def pagina(request: Request, codigo: str):
         "s": s, "inicio": club.inicio(request), "tx": TX, "plan": {
             "codigo": codigo, "nombre": nombres[codigo], "titular": p["titular"].replace("{precio}", planes._num(p["precio_mensual"])),
             "precio": planes._num(prop["total"]), "lista": planes._num(prop["precio_lista"])},
-        "extras": ({**extras, "total_txt": planes._num(extras["total"]),
+        "extras": ({**extras, "tienes": tienes, "total_txt": planes._num(extras["total"]),
                     "detalle": [{**d, "monto_txt": planes._num(d["monto"])} for d in extras["detalle"]]} if extras else None),
         "tipo": "completar" if periodo == "completar" else prop["tipo"], "periodo": periodo, "unidad": unidad,
         "selector": selector, "oferta_hasta": hora_larga(oferta["hasta"]) if oferta else "",

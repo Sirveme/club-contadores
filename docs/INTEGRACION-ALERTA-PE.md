@@ -163,7 +163,9 @@ push y no se borra ninguna clave. Lo único que ya rige es el tope para **agrega
    en el aviso diario (o antes, al activar o renovar).
 3. Comprueba en `https://alerta.pe/interno/cupos`: la columna «Asistentes» de los conectados pasa de
    «sin límite» a «N / 2» (o 4, o 7). En `/mi-plan` del Club: «Tu plan incluye 2 asistentes para tu buzón».
-4. Desde ahí, alerta.pe bloquea las invitaciones nuevas por encima del límite. A los asistentes que ya
+4. En `/asignaciones` de un estudio con asistentes deben verse «Retirar asistente» y, si hay
+   invitaciones pendientes, «Anular invitación».
+5. Desde ahí, alerta.pe bloquea las invitaciones nuevas por encima del límite. A los asistentes que ya
    están no se les toca, y los estudios de siempre siguen sin límite.
 
 ### 10. Ensayo de complementos con la cuenta de prueba
@@ -171,7 +173,9 @@ push y no se borra ninguna clave. Lo único que ya rige es el tope para **agrega
 2. En `/panel/suscripciones`, su ficha muestra el complemento «con el plan», con las mismas fechas.
 3. En `/interno/cupos` de alerta.pe, «Extras hoy» muestra `+1 cl.` (si era una renovación, recién
    desde que empieza el periodo nuevo).
-4. Prueba el suelto: en la ficha, «Activar complemento» con fecha de vencimiento; en segundos sube el
+4. Vuelve a `/plan/p5` con la cuenta que ya tiene extras: deben venir precargados, con «Tienes N clientes
+   extra: los mantenemos si renuevas con ellos.» (si acaba de pagar, primero entra a `/mi-plan`).
+5. Prueba el suelto: en la ficha, «Activar complemento» con fecha de vencimiento; en segundos sube el
    límite en alerta.pe. «Anular» lo baja.
 
 ### 11. Texto de la portada (solo con los textos aprobados)
@@ -249,8 +253,14 @@ Estudio» va a `/contadores`. La oferta al empresario no cambió.
   después de activar el plan, el panel lo avisa arriba («Complementos pagados sin activar»).
 - **Push a asistentes**: en los estudios cuyo límite maneja el Club, un asistente con RUC o grupos
   asignados recibe solo esos; sin asignaciones, todos. El dueño y los estudios de siempre no cambian.
-- **Sin pantalla todavía**: anular una invitación pendiente (caduca sola a los 7 días) y retirar a un
-  asistente (en la base: `UPDATE accesos SET vigencia_fin = current_date - 1 WHERE id = '…'`).
+- **Liberar lugares** (solo el contador dueño, en alerta.pe `/asignaciones`): «Anular invitación» (el
+  enlace deja de servir) y «Retirar asistente» (su acceso queda vencido, se borran sus asignaciones y se
+  cierran sus sesiones; la persona y el historial se conservan). Los dos liberan el lugar al instante,
+  quedan en `auditoria` y se puede volver a invitar. Para deshacer un retiro, invítalo de nuevo.
+- **Renovar con extras**: la pantalla de pago precarga los que el socio tiene vigentes (editables hasta 0,
+  con el total a la vista). Con 0, el periodo nuevo no los trae; los actuales duran hasta su vencimiento.
+  Un extra suelto activado a mano que dure más allá del periodo actual también se precarga: si el socio
+  lo deja, se sumará al suelto durante ese cruce.
 
 ## Palabras y fechas
 
