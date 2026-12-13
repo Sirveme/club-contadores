@@ -37,7 +37,7 @@ from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import club, db
+from . import club, db, intentos
 from . import ruc as ruc_mod
 
 log = logging.getLogger("uvicorn.error")
@@ -393,6 +393,8 @@ async def api_dni(payload: dict, request: Request):
         return JSONResponse({"ok": True, "accion": "ya_registrado"})
     if p and p["estado"] == "por_activar":
         return JSONResponse({"ok": True, "accion": "activar"})
+    if _dni_reservado(dni):                                 # antes de RENIEC: ni nombre ni formulario
+        return _sin_registro("el paso del DNI")
     r = await consultar_dni(dni)
     if r["estado"] == "no_existe":
         return JSONResponse({"ok": False, "error": "RENIEC no reconoce ese DNI. Revísalo."}, status_code=404)
@@ -404,6 +406,30 @@ def _sin_secreto():
     return JSONResponse({"ok": False, "error": "El ingreso con DNI aún no está configurado."}, status_code=503)
 
 
+def _wa_txt() -> str:
+    w = club.PSP_WHATSAPP
+    return f"{w[:3]} {w[3:6]} {w[6:]}" if len(w) == 9 else w
+
+
+def _dni_reservado(dni: str) -> bool:
+    """Los DNI de ADMIN_DNI nunca se crean ni se activan por la puerta publica: quien registrara
+    primero uno de ellos seria administrador. La cuenta de un administrador se crea ANTES de poner
+    su DNI en ADMIN_DNI (ver docs/SEGURIDAD-REGISTRO.md)."""
+    return dni in ADMIN_DNI
+
+
+def _sin_registro(donde: str):
+    """Respuesta neutra: no dice por que."""
+    log.warning("identidad: se rechazo un DNI reservado en %s", donde)
+    return JSONResponse({"ok": False, "error": f"No pudimos completar tu registro. Escríbenos al {_wa_txt()}."},
+                        status_code=403)
+
+
+def _muchos_intentos():
+    return JSONResponse({"ok": False, "error": intentos.mensaje(club.PSP_WHATSAPP)}, status_code=429,
+                        headers={"Retry-After": str(intentos.VENTANA_MIN * 60)})
+
+
 @router.post("/api/id/registro")
 async def api_registro(payload: dict, request: Request):
     if not SECRETO:
@@ -413,6 +439,11 @@ async def api_registro(payload: dict, request: Request):
     if (payload.get("empresa_web") or "").strip():          # honeypot
         return JSONResponse({"ok": True})
     dni = solo_digitos(payload.get("dni"))
+    # Tope de intentos por IP y por DNI (app/intentos.py): cuenta todos, salgan bien o mal.
+    ip, doc = club._client_ip(request), (dni if dni_valido(dni) else None)
+    if intentos.REGISTRO.llena(ip, doc):
+        return _muchos_intentos()
+    intentos.REGISTRO.anotar(ip, doc)
     clave, clave2 = str(payload.get("clave") or ""), str(payload.get("clave2") or "")
     correo = (payload.get("correo") or "").strip().lower()
     whatsapp = db.norm_whatsapp(payload.get("whatsapp"))
@@ -437,6 +468,8 @@ async def api_registro(payload: dict, request: Request):
         accion = "activar" if existe["estado"] == "por_activar" else "ya_registrado"
         return JSONResponse({"ok": False, "accion": accion, "error": "Ya tienes cuenta: ingresa con tu DNI y clave."},
                             status_code=409)
+    if _dni_reservado(dni):
+        return _sin_registro("el registro")
     r = await consultar_dni(dni)                            # del lado del servidor, nunca del cliente
     if r["estado"] == "no_existe":
         return JSONResponse({"ok": False, "error": "RENIEC no reconoce ese DNI. Revísalo."}, status_code=422)
@@ -444,7 +477,7 @@ async def api_registro(payload: dict, request: Request):
     nombre = r["nombre_completo"] if verificado else (str(payload.get("nombre") or "").strip()[:120] or None)
     if not nombre:
         return JSONResponse({"ok": False, "error": "Escribe tu nombre completo."}, status_code=422)
-    ip, ua = club._client_ip(request), (request.headers.get("user-agent") or "")[:400]
+    ua = (request.headers.get("user-agent") or "")[:400]
     origen = club.ref_de(request, payload.get("origen"))
     async with db._pool.acquire() as conn, conn.transaction():
         persona = dict(await conn.fetchrow(
@@ -754,6 +787,8 @@ async def api_activar(payload: dict, request: Request):
     p, s = x["persona"], x["socio"]
     if not ingreso_para(request, p["dni"]):        # pase de prueba: solo los DNI autorizados
         return JSONResponse({"ok": False, "error": "La activación estará disponible muy pronto."}, status_code=403)
+    if p["estado"] == "por_activar" and _dni_reservado(p["dni"]):   # RUC + correo no alcanza para ser administrador
+        return _sin_registro("la activación")
     if p["estado"] != "por_activar":
         return JSONResponse({"ok": False, "accion": "ingresar",
                              "error": "Tu cuenta ya está activa: ingresa con tu DNI y clave."}, status_code=409)

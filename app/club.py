@@ -168,13 +168,9 @@ async def asegurar_esquema() -> None:
 
 
 def _client_ip(request: Request) -> str | None:
-    import ipaddress
-    xff = request.headers.get("x-forwarded-for", "")
-    cand = xff.split(",")[0].strip() if xff else (request.client.host if request.client else "")
-    try:
-        return str(ipaddress.ip_address(cand)) if cand else None
-    except ValueError:
-        return None
+    """La IP de la persona (app/red.py): X-Real-IP de Railway; nunca X-Forwarded-For, que se puede falsear."""
+    from . import red
+    return red.ip_cliente(request)
 
 
 # --- Fuentes oficiales ------------------------------------------------------
@@ -500,10 +496,17 @@ async def api_club_reingresar(payload: dict, request: Request):
     """Ya registrado: vuelve a entrar con el correo con que se registro."""
     ruc = "".join(c for c in str(payload.get("ruc") or "") if c.isdigit())
     correo = (payload.get("correo") or "").strip().lower()
+    # Tope de intentos fallidos por IP y por RUC (app/intentos.py): sin él se adivina el correo de un RUC.
+    from . import intentos
+    ip, doc = _client_ip(request), (ruc[:11] or None)
+    if intentos.REINGRESO.llena(ip, doc):
+        return JSONResponse({"ok": False, "error": intentos.mensaje(PSP_WHATSAPP)}, status_code=429,
+                            headers={"Retry-After": str(intentos.VENTANA_MIN * 60)})
     row = await _pool().fetchrow(
         "SELECT token, rol, persona_id FROM club_socios WHERE ruc = $1 AND lower(correo) = $2 AND baja_en IS NULL",
         ruc, correo)
     if not row:
+        intentos.REINGRESO.anotar(ip, doc)
         return JSONResponse({"ok": False, "error": "Ese correo no coincide con el registrado para este RUC."},
                             status_code=403)
     # RUC + correo ya NO es una puerta para quien tiene cuenta por DNI: lo lleva a su ingreso

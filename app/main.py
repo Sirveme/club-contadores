@@ -656,17 +656,11 @@ SMTP_FROM = os.getenv("SMTP_FROM", SMTP_USER or "no-reply@perusistemas.pro").str
 
 
 def _client_ip(request: Request) -> str:
-    """IP del cliente como texto validado (IPv4/IPv6) o "" si no es una IP. Railway
-    va detras de proxy: se usa el primer X-Forwarded-For. Devolver solo IPs validas
-    evita romper los INSERT con columna `inet` (p.ej. host 'testclient' en tests o
-    un XFF malformado)."""
-    import ipaddress
-    xff = request.headers.get("x-forwarded-for", "")
-    cand = xff.split(",")[0].strip() if xff else (request.client.host if request.client else "")
-    try:
-        return str(ipaddress.ip_address(cand)) if cand else ""
-    except ValueError:
-        return ""
+    """IP del cliente como texto validado (IPv4/IPv6) o "" si no hay una confiable (app/red.py:
+    X-Real-IP de Railway; nunca X-Forwarded-For, que se puede falsear). Devolver solo IPs validas
+    evita romper los INSERT con columna `inet` (p.ej. host 'testclient' en tests)."""
+    from . import red
+    return red.ip_cliente(request) or ""
 
 
 def _enviar_aviso_email(data: dict) -> None:
