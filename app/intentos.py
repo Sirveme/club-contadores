@@ -90,12 +90,13 @@ class Puerta:
 
 
 # Registro con DNI: cuenta TODOS los intentos (cada uno puede costar una consulta a RENIEC).
-REGISTRO = Puerta(por_ip=10, por_doc=5)
+# Por IP son 30: varias personas pueden registrarse a la vez desde una misma red (un evento, una oficina).
+REGISTRO = Puerta(por_ip=30, por_doc=5)
 # Reingreso con RUC + correo: cuenta solo los fallidos (adivinar el correo de un RUC).
 REINGRESO = Puerta(por_ip=10, por_doc=5)
 
 
 def mensaje(whatsapp: str) -> str:
     w = "".join(c for c in str(whatsapp or "") if c.isdigit())
-    wa = f" o escríbenos al {w[:3]} {w[3:6]} {w[6:]}" if len(w) == 9 else ""
+    wa = f", o escríbenos al {w[:3]} {w[3:6]} {w[6:]}" if len(w) == 9 else ""
     return f"Hiciste varios intentos seguidos. Espera {VENTANA_MIN} minutos y vuelve a intentarlo{wa}."

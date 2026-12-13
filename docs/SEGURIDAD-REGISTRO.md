@@ -32,12 +32,13 @@ Para quitar a un administrador: borra su DNI de `ADMIN_DNI`. Su cuenta queda com
 
 | Puerta | Qué cuenta | Tope en 15 minutos |
 |---|---|---|
-| `/api/id/registro` | todos los intentos | 5 por DNI · 10 por IP |
+| `/api/id/registro` | todos los intentos | 5 por DNI · 30 por IP |
 | `/api/club/reingresar` (RUC + correo) | solo los fallidos | 5 por RUC · 10 por IP |
 
 Al llegar al tope responde 429 con «Hiciste varios intentos seguidos. Espera 15 minutos y vuelve a
-intentarlo o escríbenos al 967 317 946.», sin procesar nada más (ni consulta a RENIEC). El reingreso
-no tiene DNI: su documento es el RUC.
+intentarlo, o escríbenos al 967 317 946.», sin procesar nada más (ni consulta a RENIEC). El reingreso
+no tiene DNI: su documento es el RUC. En el registro el tope por IP es más alto porque varias personas
+pueden registrarse a la vez desde una misma red (un evento, una oficina).
 
 La cuenta vive en la memoria del servidor: se reinicia con cada despliegue y cada réplica lleva la
 suya (hoy el Club corre en un solo proceso). El ingreso con DNI y clave ya tenía su tope (5 fallos

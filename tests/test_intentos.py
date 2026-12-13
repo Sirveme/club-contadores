@@ -70,13 +70,13 @@ class TopeDeIntentos(unittest.TestCase):
         self.assertFalse(p.llena("1.1.1.1", "11111111"))
 
     def test_topes_configurados(self):
-        self.assertEqual((intentos.REGISTRO.ip.maximo, intentos.REGISTRO.doc.maximo), (10, 5))
+        self.assertEqual((intentos.REGISTRO.ip.maximo, intentos.REGISTRO.doc.maximo), (30, 5))
         self.assertEqual((intentos.REINGRESO.ip.maximo, intentos.REINGRESO.doc.maximo), (10, 5))
         self.assertEqual(intentos.REGISTRO.doc.ventana_s, 900)
 
     def test_mensaje_claro(self):
         m = intentos.mensaje("967317946")
-        self.assertEqual(m, "Hiciste varios intentos seguidos. Espera 15 minutos y vuelve a intentarlo o escríbenos al 967 317 946.")
+        self.assertEqual(m, "Hiciste varios intentos seguidos. Espera 15 minutos y vuelve a intentarlo, o escríbenos al 967 317 946.")
         self.assertEqual(intentos.mensaje(""), "Hiciste varios intentos seguidos. Espera 15 minutos y vuelve a intentarlo.")
 
 
