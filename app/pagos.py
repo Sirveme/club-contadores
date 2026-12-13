@@ -327,8 +327,9 @@ async def pagina(request: Request, codigo: str):
         pedido_url = dict(request.query_params)
         pedidas = any(c in pedido_url for c in complementos.CAMPOS)          # el socio ya eligió cantidades (aunque sean 0)
         if prop["tipo"] == "renovacion":
-            # Al renovar se precarga lo que ya tiene vigente; puede editarlo hasta 0 y ve el total antes de pagar.
-            vig = await complementos.vigentes(s["persona_id"], hoy, ctx["gracia"])
+            # Al renovar se precarga lo que ya tiene vigente y termina con este periodo (no los sueltos que lo
+            # superan); puede editarlo hasta 0 y ve el total antes de pagar.
+            vig = await complementos.renovables(s["persona_id"], hoy, ctx["gracia"], prop["anterior"]["vence"])
             tienes = [TX["x_tienes_uno" if n == 1 else "x_tienes"].format(n=n, que=f"{tipo} extra" if n == 1 else f"{tipo}s extra")
                       for tipo, n in (("cliente", vig["cliente"]), ("asistente", vig["asistente"])) if n]
             if not pedidas:

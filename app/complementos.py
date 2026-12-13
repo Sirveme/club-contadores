@@ -212,6 +212,17 @@ async def vigentes(persona_id, hoy: date, gracia_dias: int) -> dict[str, int]:
     return vigentes_de(await filas_de(persona_id), hoy, gracia_dias)
 
 
+def renovables_de(filas: list[dict], hoy: date, gracia_dias: int, fin_periodo: date) -> dict[str, int]:
+    """Lo que la renovación precarga: los vigentes HOY que terminan dentro del periodo pagado del plan
+    (`vence` igual o anterior a `fin_periodo`). Un suelto que lo supera sigue corriendo en el periodo
+    nuevo: precargarlo sería cobrarlo dos veces."""
+    return vigentes_de([f for f in filas if f["vence"] <= fin_periodo], hoy, gracia_dias)
+
+
+async def renovables(persona_id, hoy: date, gracia_dias: int, fin_periodo: date) -> dict[str, int]:
+    return renovables_de(await filas_de(persona_id), hoy, gracia_dias, fin_periodo)
+
+
 async def para_alerta(persona_id, hoy: date, gracia_dias: int) -> list[dict]:
     return para_alerta_de(await filas_de(persona_id), hoy, gracia_dias)
 

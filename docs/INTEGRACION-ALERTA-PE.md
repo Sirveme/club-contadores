@@ -257,10 +257,11 @@ Estudio» va a `/contadores`. La oferta al empresario no cambió.
   enlace deja de servir) y «Retirar asistente» (su acceso queda vencido, se borran sus asignaciones y se
   cierran sus sesiones; la persona y el historial se conservan). Los dos liberan el lugar al instante,
   quedan en `auditoria` y se puede volver a invitar. Para deshacer un retiro, invítalo de nuevo.
-- **Renovar con extras**: la pantalla de pago precarga los que el socio tiene vigentes (editables hasta 0,
-  con el total a la vista). Con 0, el periodo nuevo no los trae; los actuales duran hasta su vencimiento.
-  Un extra suelto activado a mano que dure más allá del periodo actual también se precarga: si el socio
-  lo deja, se sumará al suelto durante ese cruce.
+- **Renovar con extras**: la pantalla de pago precarga los que el socio tiene vigentes y vencen hasta el
+  fin del periodo pagado del plan (editables hasta 0, con el total a la vista). Con 0, el periodo nuevo no los trae; los actuales duran hasta su vencimiento.
+  Un extra suelto que dure más allá de ese periodo no se precarga (no se cobra dos veces). En el panel,
+  «Activar complemento» propone como vencimiento el del plan vigente (editable); en días de gracia la
+  fecha queda en blanco.
 
 ## Palabras y fechas
 

@@ -193,7 +193,7 @@
         <div class="campo"><label for="cx-n">Cantidad</label>
           <input id="cx-n" name="cantidad" inputmode="numeric" maxlength="3" value="1" required style="width:5em"></div>
         <div class="campo"><label for="cx-vence">Vence el</label>
-          <input id="cx-vence" name="vence" type="date" min="{{ hoy.isoformat() }}"{% if p.plan.vence %} value="{{ p.plan.vence.isoformat() }}"{% endif %} required></div>
+          <input id="cx-vence" name="vence" type="date" min="{{ hoy.isoformat() }}"{% if p.plan.vence and p.plan.vence >= hoy %} value="{{ p.plan.vence.isoformat() }}"{% endif %} required></div>
         <div class="campo"><label for="cx-cobrado">Monto cobrado (S/)</label>
           <input id="cx-cobrado" name="precio_cobrado" inputmode="decimal" maxlength="9" style="width:8em" placeholder="0 = cortesía"></div>
         <div class="campo" style="flex:1 1 12em"><label for="cx-nota">Nota</label><input id="cx-nota" name="nota" maxlength="300" autocomplete="off"></div>
