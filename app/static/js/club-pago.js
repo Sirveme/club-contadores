@@ -1,6 +1,26 @@
 /* Pantalla de pago: copiar el numero y enviar "Ya pagué". El servidor busca el pago en PagoOK y, si lo encuentra,
-   activa el plan; si no, deja el aviso para verificarlo a mano. Aqui no se decide nada: solo se envia y se muestra. */
+   activa el plan; si no aparece todavia, la pagina muestra "Estamos confirmando tu pago…" y vuelve a preguntar sola
+   unos minutos; al final, el aviso queda para verificarlo a mano. Aqui no se decide nada: solo se envia y se muestra. */
 (function () {
+  // Espera: cada `cada` segundos se le pregunta al servidor como va (el hace un intento mas de ubicar el pago).
+  const esp = document.getElementById("pagoEspera");
+  if (esp) {
+    window.__clubPagando = true;
+    const cada = (Number(esp.dataset.cada) || 6) * 1000;
+    const fin = Date.now() + ((Number(esp.dataset.falta) || 0) + 4) * 1000;   // pasado esto, la pagina muestra el aviso recibido
+    const preguntar = async () => {
+      let j = null;
+      try {
+        const r = await fetch("/api/club/pago/estado", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        j = await r.json().catch(() => null);
+      } catch (e) { /* sin red por un momento: se vuelve a preguntar */ }
+      if (j && j.estado === "activado") { location.assign("/mi-plan?activado=1"); return; }
+      if ((j && j.estado !== "esperando") || Date.now() >= fin) { location.assign(location.pathname); return; }
+      setTimeout(preguntar, cada);
+    };
+    setTimeout(preguntar, cada);
+  }
+
   document.querySelectorAll(".pago-copiar").forEach(b => b.addEventListener("click", async () => {
     const texto = b.textContent;
     try {
@@ -32,7 +52,7 @@
           extras: { clientes: f.dataset.clientes || "0", asistentes: f.dataset.asistentes || "0" } }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.error || f.dataset.falla);
-      // Activado: a "Mi plan" con la celebracion. Si no, la misma pagina ya muestra el aviso recibido.
+      // Activado: a "Mi plan" con la celebracion. Si no, la misma pagina muestra la espera o el aviso recibido.
       location.assign(j.activado ? "/mi-plan?activado=1" : location.pathname);
     } catch (err) {
       msg.textContent = err.message || f.dataset.falla;

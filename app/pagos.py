@@ -6,17 +6,28 @@ Pantalla de pago de los planes ("Quiero este plan") y avisos "Ya pagué".
 - Formulario "Ya pagué": con que billetera pago, el nombre del titular de esa billetera tal como
   aparece en SU app, y el dia y la hora aproximada. Crea una fila 'pendiente' en
   club_pago_solicitud (sql/alter_v21_pagos.sql). Un socio tiene, como maximo, un aviso pendiente.
-- Cobro automatico (app/pagook.py): al pulsar "Ya pague" se busca en PagoOK un pago del monto exacto, de los
-  ultimos segundos y a nombre del titular. Con UNA coincidencia se reclama (un pago, una sola activacion) y el
-  plan queda activo sin intervencion. Sin coincidencia, con varias o si PagoOK no responde, el aviso queda
-  'pendiente' y el administrador lo verifica en su billetera y lo activa o rechaza desde /panel/suscripciones.
+- Cobro automatico (app/pagook.py): al pulsar "Ya pague" se guarda el aviso y se busca en PagoOK un pago del monto
+  exacto, a nombre del titular y hecho cerca de ese momento. Con UNA coincidencia se reclama (un pago, una sola
+  activacion) y el plan queda activo sin intervencion.
+- Espera: el celular que recibe los pagos puede entregar el aviso 1 a 2 minutos tarde. Si el pago no aparece a la
+  primera, la pantalla muestra "Estamos confirmando tu pago..." y vuelve a preguntar cada CADA_SEG durante
+  CONFIRMA_SEG (3 minutos). La ventana se cuenta desde el PRIMER "Ya pague" y con la hora real del pago (la del
+  celular, que PagoOK entrega en `hora`), no desde que llego al servidor ni desde cada reintento (ventana_pago).
+  Pasado ese tiempo, o si PagoOK no esta configurado, el aviso queda en la cola manual: el administrador lo
+  verifica en su billetera y lo activa o rechaza desde /panel/suscripciones.
+- Repetir "Ya pague" no duplica nada: mientras se confirma, se suma a la misma busqueda; un aviso tiene como mucho
+  un pago ligado (reservar) y un pago de PagoOK sirve a un solo aviso (indice unico de alter_v22).
 
 Arriba, logica pura (sin base) para poder probarla; abajo, lectura, escritura y pantallas.
 """
 from __future__ import annotations
 
+import json
+import math
+import os
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from time import monotonic
 
 import asyncpg
 from fastapi import APIRouter, Request
@@ -28,6 +39,12 @@ router = APIRouter()
 ESTADOS = ("pendiente", "activado", "rechazado")
 RECHAZO_VISIBLE_DIAS = 14              # cuanto tiempo ve el socio el aviso de que su pago no se pudo verificar
 TOLERANCIA_FUTURO = timedelta(minutes=15)
+
+# Espera tras «Ya pagué» (cobro automático). Sin migración: el aviso 'pendiente' recién creado ES la espera.
+CONFIRMA_SEG = int(os.getenv("PAGOOK_CONFIRMA_SEG", "180") or 180)     # cuánto se sigue buscando el pago; 0 = una sola búsqueda
+DESFASE_SEG = int(os.getenv("PAGOOK_DESFASE_SEG", "60") or 60)         # holgura por relojes distintos (celular, PagoOK, Club)
+CADA_SEG = 6                                                            # cada cuánto vuelve a preguntar la pantalla
+ENTRE_BUSQUEDAS_SEG = 2.0                                               # mínimo entre dos búsquedas en PagoOK de una misma persona
 
 # Textos fijos de la pantalla (montos, numeros y titulares salen de la base).
 TX = {
@@ -93,7 +110,13 @@ TX = {
     "enviar": "Ya pagué S/ {monto}",
     "enviando": "Enviando…",
     "despues": "Si tu pago llegó, tu plan se activa al instante. Si no lo encontramos, lo verificamos nosotros.",
+    "despues_espera": "Tu plan se activa apenas confirmemos tu pago; puede tardar hasta {plazo}. Si no lo ubicamos, lo verificamos nosotros.",
     "buscando": "Buscando tu pago…",
+    # Espera tras «Ya pagué» (el pago puede tardar en llegarnos)
+    "espera_titulo": "Estamos confirmando tu pago…",
+    "espera_linea": "Puede tardar hasta {plazo}. Deja esta página abierta: apenas lo ubiquemos, tu plan {plan} queda activo.",
+    "espera_det": "S/ {monto} por {medio} · titular: {pagador}",
+    "espera_nota": "Si pasa ese tiempo y no lo ubicamos, lo verificamos nosotros. No pagues otra vez.",
     "activado": "¡Listo! Tu plan {plan} está activo hasta el {fecha}.",
     "activado_det": "Encontramos tu pago de S/ {monto} por {medio}.",
     # Aviso recibido
@@ -177,6 +200,49 @@ def mensaje(plantilla: str | None, **valores) -> str:
     return out
 
 
+def ventana_pago(aviso: datetime) -> tuple[datetime, datetime]:
+    """Entre qué horas REALES del pago vale un pago para el aviso hecho en `aviso` (el primer «Ya pagué»):
+    desde pagook.VENTANA_SEG (120 s) antes del aviso hasta el final de la espera, con DESFASE_SEG de holgura a cada
+    lado por si el reloj del celular va atrasado o adelantado. La hora real es la del celular (PagoOK la entrega en
+    `hora`): no importa cuándo llegó el pago al servidor ni en qué reintento se lo encuentra."""
+    return (aviso - timedelta(seconds=pagook.VENTANA_SEG + DESFASE_SEG),
+            aviso + timedelta(seconds=CONFIRMA_SEG + DESFASE_SEG))
+
+
+def elegir_pago(lista: list[dict], *, monto: Decimal, titular: str, aviso: datetime) -> tuple[str, list[dict]]:
+    """Las reglas de pagook.elegir (monto exacto, Yape o Plin, nombre del titular) con la ventana de ventana_pago.
+    -> ('uno' | 'ninguno' | 'varios', pagos)."""
+    desde, hasta = ventana_pago(aviso)
+    ancla = hasta - timedelta(seconds=pagook.ADELANTO_SEG)          # pagook.elegir mira de ancla - ventana a ancla + ADELANTO
+    return pagook.elegir(lista, monto=monto, titular=titular, ahora=ancla, ventana=int((ancla - desde).total_seconds()))
+
+
+def en_espera(sol: dict | None, ahora: datetime, automatico: bool) -> bool:
+    """True mientras el aviso se sigue confirmando solo: pendiente, con cobro automático y creado hace menos de
+    CONFIRMA_SEG. Después (o sin cobro automático) está en la cola manual."""
+    return bool(automatico and CONFIRMA_SEG > 0 and sol and sol["estado"] == "pendiente"
+                and ahora - sol["creado_en"] < timedelta(seconds=CONFIRMA_SEG))
+
+
+def falta_seg(sol: dict, ahora: datetime) -> int:
+    """Segundos que le quedan a la espera de ese aviso (0 si ya terminó)."""
+    return max(0, math.ceil(CONFIRMA_SEG - (ahora - sol["creado_en"]).total_seconds()))
+
+
+def plazo_txt() -> str:
+    """'3 minutos' / '1 minuto': lo que puede durar la espera, para los textos."""
+    n = max(1, round(CONFIRMA_SEG / 60))
+    return f"{n} minuto" if n == 1 else f"{n} minutos"
+
+
+def repetido(sol: dict | None, plan: str, meses: int, monto: Decimal, ahora: datetime) -> bool:
+    """True si este «Ya pagué» repite uno que el cobro automático ACABA de activar (doble pulsación, otra pestaña,
+    botón Atrás): mismo plan, mismos meses y mismo monto, activado sin administrador hace CONFIRMA_SEG o menos."""
+    return bool(CONFIRMA_SEG > 0 and sol and sol["estado"] == "activado" and sol["resuelto_por"] is None and sol["resuelto_en"]
+                and sol["plan_codigo"] == plan and (sol["meses"] or 1) == meses and sol["monto"] == monto
+                and ahora - sol["resuelto_en"] <= timedelta(seconds=CONFIRMA_SEG))
+
+
 # =============================================================================================
 # LECTURA Y ESCRITURA
 # =============================================================================================
@@ -216,15 +282,44 @@ async def pendiente_de(persona_id) -> dict | None:
 
 
 async def crear(persona_id, plan: str, monto: Decimal, canal: str, pagador: str, pagado_aprox: datetime,
-                meses: int = 1) -> bool:
-    """Registra el aviso. False si la persona ya tiene uno pendiente."""
+                meses: int = 1, pedido: dict | None = None) -> bool:
+    """Registra el aviso. False si la persona ya tiene uno pendiente. `pedido` = complementos pagados junto con el
+    plan: se guardan en la MISMA escritura, para que ninguna búsqueda posterior active el plan sin ellos."""
+    args = [str(persona_id), plan, monto, canal, pagador, pagado_aprox, meses]
     try:
-        await db._pool.execute(
-            "INSERT INTO club_pago_solicitud (persona_id, plan_codigo, meses, monto, canal, pagador, pagado_aprox) "
-            "VALUES ($1::uuid, $2, $7, $3, $4, $5, $6)", str(persona_id), plan, monto, canal, pagador, pagado_aprox, meses)
+        if pedido:                               # solo hay pedido si existen las tablas y la columna de alter_v26
+            await db._pool.execute(
+                "INSERT INTO club_pago_solicitud (persona_id, plan_codigo, meses, monto, canal, pagador, pagado_aprox, complementos) "
+                "VALUES ($1::uuid, $2, $7, $3, $4, $5, $6, $8::jsonb)", *args, json.dumps(pedido))
+        else:
+            await db._pool.execute(
+                "INSERT INTO club_pago_solicitud (persona_id, plan_codigo, meses, monto, canal, pagador, pagado_aprox) "
+                "VALUES ($1::uuid, $2, $7, $3, $4, $5, $6)", *args)
     except asyncpg.UniqueViolationError:
         return False
     return True
+
+
+def automatico(cfg: dict) -> bool:
+    """True si el cobro automático con PagoOK está en marcha: llave puesta y columnas de alter_v22."""
+    return pagook.configurado() and cfg.get("_pagook") == "1"
+
+
+async def _pago_ligado(solicitud_id: int) -> str | None:
+    """El id del pago de PagoOK ligado a ese aviso, o None. Solo se llama con las columnas de alter_v22."""
+    return await db._pool.fetchval("SELECT pagook_pago_id FROM club_pago_solicitud WHERE id = $1", solicitud_id)
+
+
+async def por_verificar(persona_id) -> dict | None:
+    """El aviso pendiente de la persona que ya está en la cola manual. None si no tiene, o si todavía se está
+    confirmando solo (en ese rato el panel no lo muestra: nadie debe activarlo ni rechazarlo a mano)."""
+    sol = await pendiente_de(persona_id)
+    if not sol:
+        return None
+    auto = automatico((await planes.cargar())["config"])
+    if en_espera(sol, datetime.now(planes.LIMA), auto) and not await _pago_ligado(sol["id"]):
+        return None
+    return sol
 
 
 async def marcar(solicitud_id: int, estado: str, admin_id, *, persona_id=None, suscripcion_id: int | None = None,
@@ -247,12 +342,15 @@ async def pendientes() -> list[dict]:
     nombres = {p["codigo"]: p["nombre"].replace("{precio}", planes._num(p["precio_mensual"])) for p in datos["planes"]}
     medios = dict(planes.BILLETERAS)
     hoy = suscripciones.hoy_lima()
+    ahora, auto = datetime.now(planes.LIMA), automatico(cfg)
     out = []
     for r in await db._pool.fetch(
             f"SELECT {', '.join('q.' + c for c in _COLS.split(', '))}{', q.pagook_pago_id' if cfg.get('_pagook') == '1' else ''}, "
             "p.dni, p.nombre_completo, p.nombres, p.whatsapp "
             "FROM club_pago_solicitud q JOIN personas p ON p.id = q.persona_id WHERE q.estado = 'pendiente' ORDER BY q.creado_en, q.id"):
         d = dict(r)
+        if en_espera(d, ahora, auto) and not d.get("pagook_pago_id"):
+            continue                              # todavía se está confirmando solo: aún no es de la cola manual
         d.update(plan_nombre=nombres.get(d["plan_codigo"], d["plan_codigo"]), medio=medios.get(d["canal"], d["canal"]),
                  monto_txt=planes._num(d["monto"]), cuando=cuando_txt(d["pagado_aprox"], hoy), aviso=cuando_txt(d["creado_en"], hoy),
                  nombre=d["nombre_completo"] or d["nombres"] or "")
@@ -310,12 +408,15 @@ async def pagina(request: Request, codigo: str):
     medios = dict(planes.BILLETERAS)
     bills = planes.billeteras(cfg)
     sol = await ultima_de(s["persona_id"])
-    pendiente = rechazado = None
+    pendiente = rechazado = espera = None
+    auto = automatico(cfg)
     if sol and sol["estado"] == "pendiente":
         pendiente = {"plan": nombres.get(sol["plan_codigo"], sol["plan_codigo"]), "plan_codigo": sol["plan_codigo"],
                      "monto": planes._num(sol["monto"]), "medio": medios.get(sol["canal"], sol["canal"]),
                      "pagador": sol["pagador"], "cuando": cuando_txt(sol["pagado_aprox"], hoy)}
         pendiente["wa"] = suscripciones.enlace_whatsapp(cfg.get("whatsapp_club"), TX["recibido_wa_msg"].format(plan=pendiente["plan"]))
+        if en_espera(sol, ahora, auto):          # todavía se está confirmando: la pantalla vuelve a preguntar sola
+            espera = {"falta": falta_seg(sol, ahora), "cada": CADA_SEG, "plazo": plazo_txt()}
     elif rechazo_visible(sol, ahora):
         rechazado = {"fecha": suscripciones.fecha_larga(sol["creado_en"].astimezone(planes.LIMA).date()), "motivo": (sol["motivo"] or "").rstrip(". ")}
     # Complementos (clientes y asistentes extra, app/complementos.py): se pagan JUNTO con el plan, en un
@@ -379,7 +480,8 @@ async def pagina(request: Request, codigo: str):
         "monto": monto, "bills": bills, "titular": planes.titular_pago(cfg, bills), "medios": medios_txt(bills), "tu_medios": medios_txt(bills, "tu"),
         "un_numero": len({b["numero"] for b in bills}) == 1, "cubre": cubre,
         "congelado": TX["congelado"].format(precio=planes._num(prop["precio_congelado"])) if prop["precio_congelado"] is not None else "",
-        "pendiente": pendiente, "rechazado": rechazado, "al_mes": planes.TEXTOS["al_mes"],
+        "pendiente": pendiente, "rechazado": rechazado, "espera": espera, "al_mes": planes.TEXTOS["al_mes"],
+        "despues": TX["despues_espera"].format(plazo=plazo_txt()) if auto and CONFIRMA_SEG > 0 else TX["despues"],
         "wa_club": suscripciones.enlace_whatsapp(cfg.get("whatsapp_club"), planes.TEXTOS["wa_msg"].format(plan=nombres[codigo])),
         "hora_ahora": ahora.strftime("%H:%M"), "salida": {"anual": anual_salida, "grande": grande},
     }, headers={"Cache-Control": "no-store"})
@@ -414,25 +516,19 @@ async def propuesta(persona_id, codigo: str, periodo: str) -> tuple[dict | None,
     return prop, None
 
 
-async def a_cola(persona_id, plan: str, monto: Decimal, canal: str, pagador: str, pagado_aprox: datetime,
-                 meses: int = 1) -> str:
-    """Aviso para verificar a mano. -> 'ok' | 'pendiente' (ya tenia uno)."""
-    return "ok" if await crear(persona_id, plan, monto, canal, pagador, pagado_aprox, meses) else "pendiente"
-
-
-async def reservar(persona_id, plan: str, monto: Decimal, canal: str, pagador: str, pagado_aprox: datetime, *,
-                   pagook_pago_id: str, pagook_nombre: str | None = None, meses: int = 1) -> str:
-    """Crea el aviso 'pendiente'. -> 'ok' | 'pendiente' (la persona ya tiene uno) | 'pago_usado' (ese pago de PagoOK ya
-    esta ligado a otro aviso: la unicidad es de la base)."""
+async def reservar(solicitud_id: int, pagook_pago_id: str, pagook_nombre: str | None, canal: str, pagado_aprox: datetime) -> str:
+    """Liga un pago de PagoOK al aviso pendiente, ANTES de reclamarlo. Es el candado de «sin duplicar»:
+    -> 'ok'         el aviso no tenía pago y ahora tiene este;
+       'ocupado'    otro intento de ESTE aviso (segunda pulsación, otra pestaña) ya le ligó un pago, o ya no está pendiente;
+       'pago_usado' ese pago ya está ligado a OTRO aviso (índice único de alter_v22: un pago, una sola activación)."""
     try:
-        await db._pool.execute(
-            "INSERT INTO club_pago_solicitud (persona_id, plan_codigo, meses, monto, canal, pagador, pagado_aprox, "
-            "pagook_pago_id, pagook_nombre, via) VALUES ($1::uuid, $2, $10, $3, $4, $5, $6, $7, $8, $9)",
-            str(persona_id), plan, monto, canal, pagador, pagado_aprox, pagook_pago_id, pagook_nombre,
-            "pagook", meses)
-    except asyncpg.UniqueViolationError as e:
-        return "pago_usado" if "pagook" in str(getattr(e, "constraint_name", "") or e) else "pendiente"
-    return "ok"
+        r = await db._pool.execute(
+            "UPDATE club_pago_solicitud SET pagook_pago_id = $2, pagook_nombre = $3, via = 'pagook', canal = $4, pagado_aprox = $5 "
+            "WHERE id = $1 AND estado = 'pendiente' AND pagook_pago_id IS NULL",
+            solicitud_id, pagook_pago_id, pagook_nombre, canal, pagado_aprox)
+    except asyncpg.UniqueViolationError:
+        return "pago_usado"
+    return "ok" if r.endswith(" 1") else "ocupado"
 
 
 async def soltar_pago(persona_id) -> None:
@@ -449,58 +545,121 @@ async def cerrar_automatico(persona_id, suscripcion_id: int) -> bool:
     return r.endswith(" 1")
 
 
-async def _cobrar_con_pagook(persona_id, plan: str, canal: str, titular: str, prop: dict, datos: dict) -> dict:
-    """Intenta el cobro automatico. -> {'activado': bool, ...}. Si no se puede, deja el aviso en la cola manual."""
+async def _sin_usar(lista: list[dict]) -> list[dict]:
+    """Quita los pagos que el Club ya ligó a un aviso o a un periodo (PagoOK los sigue listando porque los reclamó
+    esta misma llave): así un pago ya usado no cuenta ni como «el pago» ni como una segunda coincidencia."""
+    ids = [str(p["id"]) for p in lista if p.get("id") is not None]
+    if not ids:
+        return lista
+    usados = {r[0] for r in await db._pool.fetch(
+        "SELECT pagook_pago_id FROM club_pago_solicitud WHERE pagook_pago_id = ANY($1::text[]) "
+        "UNION SELECT pagook_pago_id FROM club_suscripcion WHERE pagook_pago_id = ANY($1::text[])", ids)}
+    return [p for p in lista if str(p.get("id")) not in usados]
+
+
+async def buscar_pago(sol: dict) -> tuple[str, list[dict], str]:
+    """UNA consulta a PagoOK por el pago de ese aviso: monto exacto del aviso, nombre del titular y hora real del
+    pago dentro de ventana_pago. -> (veredicto, pagos, motivo). motivo: '' | 'sin_llave' | 'timeout' | 'red' | 'http_xxx'."""
+    desde, hasta = ventana_pago(sol["creado_en"])
+    r = await pagook.listar(sol["monto"], desde, hasta)
+    if not r["ok"]:
+        return "ninguno", [], r["error"]
+    veredicto, buenos = elegir_pago(await _sin_usar(r["pagos"]), monto=sol["monto"], titular=sol["pagador"], aviso=sol["creado_en"])
+    return veredicto, buenos, ""
+
+
+_ULTIMA_BUSQUEDA: dict[str, float] = {}
+
+
+def _toca_buscar(persona_id, forzar: bool = False) -> bool:
+    """Como mucho una búsqueda en PagoOK cada ENTRE_BUSQUEDAS_SEG por persona (dos pestañas, o alguien que insiste)."""
+    k, t = str(persona_id), monotonic()
+    if not forzar and t - _ULTIMA_BUSQUEDA.get(k, -1e9) < ENTRE_BUSQUEDAS_SEG:
+        return False
+    if len(_ULTIMA_BUSQUEDA) > 5000:
+        _ULTIMA_BUSQUEDA.clear()
+    _ULTIMA_BUSQUEDA[k] = t
+    return True
+
+
+async def confirmar(persona_id, datos: dict, primera: bool = False) -> dict:
+    """UN intento de ubicar en PagoOK el pago del aviso pendiente de la persona y activar su plan. Lo llama el primer
+    «Ya pagué» (primera=True: busca siempre), cada pregunta de la pantalla de espera y cada «Ya pagué» repetido.
+    -> {'estado': 'activado'}                el plan quedó activo (ahora, o hace instantes por otro intento)
+       {'estado': 'esperando', 'falta': s}   aún no aparece el pago y la espera sigue
+       {'estado': 'cola'}                    el aviso está en la cola manual (terminó la espera o no hay cobro automático)
+       {'estado': 'nada'}                    la persona no tiene ningún aviso en curso"""
     ahora = datetime.now(planes.LIMA)
-    monto, meses = prop["total"], prop["meses"]
-    cola = {"activado": False}
-    if not pagook.configurado() or datos["config"].get("_pagook") != "1":
-        return {**cola, "estado": await a_cola(persona_id, plan, monto, canal, titular, ahora, meses)}
-    veredicto, buenos, motivo = await pagook.buscar(monto, titular)
+    sol = await ultima_de(persona_id)
+    if not sol:
+        return {"estado": "nada"}
+    if sol["estado"] != "pendiente":
+        hace_poco = (sol["estado"] == "activado" and sol["resuelto_en"]
+                     and ahora - sol["resuelto_en"] <= timedelta(seconds=CONFIRMA_SEG + 60))
+        return {"estado": "activado" if hace_poco else "nada"}
+    auto = automatico(datos["config"])
+    espera = en_espera(sol, ahora, auto)
+    sigue = {"estado": "esperando", "falta": falta_seg(sol, ahora)} if espera else {"estado": "cola"}
+    if not auto or not (espera or primera) or not _toca_buscar(persona_id, forzar=primera):
+        return sigue
+    if await _pago_ligado(sol["id"]):               # otro intento ya le ligó un pago y lo está terminando
+        return sigue
+    # Lo que se cobra por el plan = total del aviso - complementos pagados con él (el total lo puso el servidor).
+    from . import complementos
+    pedido = await complementos.de_solicitud(sol["id"])
+    meses = sol["meses"] or 1
+    extras = complementos.detalle(await complementos.catalogo(solo_activos=False), pedido, meses) if pedido else []
+    monto, titular, plan = sol["monto"], sol["pagador"], sol["plan_codigo"]
+    precio_plan = monto - complementos.total(extras) if extras else monto
+    if precio_plan <= 0:
+        planes.log.error("pagos: el aviso %s no cuadra con sus complementos: queda para la cola manual", sol["id"])
+        return sigue
+    veredicto, buenos, motivo = await buscar_pago(sol)
     if veredicto != "uno":
-        planes.log.info("pagos: cobro automatico sin pago unico (%s%s): va a la cola manual",
-                        veredicto, f", {motivo}" if motivo else "")
-        return {**cola, "estado": await a_cola(persona_id, plan, monto, canal, titular, ahora, meses)}
+        if primera or not espera:
+            planes.log.info("pagos: cobro automatico sin pago unico (%s%s): %s", veredicto, f", {motivo}" if motivo else "",
+                            "se sigue buscando" if espera else "va a la cola manual")
+        return sigue
     pago = buenos[0]
     pid = str(pago["id"])
     momento = pagook.hora_pago(pago) or ahora
-    banco = pago.get("banco") if pago.get("banco") in ("yape", "plin") else canal
-    # 1) Reservar: el indice unico impide que otro aviso use este mismo pago.
-    r = await reservar(persona_id, plan, monto, banco, titular, momento, pagook_pago_id=pid, pagook_nombre=pago.get("nombre"),
-                       meses=meses)
-    if r == "pendiente":
-        return {**cola, "estado": r}
-    if r == "pago_usado":                          # ese pago ya activo (o espera) a otra persona
-        return {**cola, "estado": await a_cola(persona_id, plan, monto, canal, titular, ahora, meses)}
-    # 2) Reclamar en PagoOK (atomico alla).
+    banco = pago.get("banco") if pago.get("banco") in ("yape", "plin") else sol["canal"]
+    # 1) Reservar: un aviso, un solo pago; un pago, un solo aviso (índice único).
+    if await reservar(sol["id"], pid, pago.get("nombre"), banco, momento) != "ok":
+        return sigue
+    # 2) Reclamar en PagoOK (atomico alla). Si no prospera, el aviso suelta el pago y se sigue buscando.
     rec = await pagook.reclamar(pid)
     if not rec["ok"]:
         await soltar_pago(persona_id)
-        return {**cola, "estado": "ok"}
+        return sigue
     # 3) Activar el plan y cerrar el aviso. Si algo falla aqui, el pago ya es nuestro: queda 'pendiente' con su id
     #    para que el administrador lo termine desde el panel (no se pierde ni se reclama dos veces).
     try:
         activa = await suscripciones.activar(
-            persona_id, plan, meses, precio_cobrado=prop.get("plan_total", monto), canal=banco, pagado_en=momento, pagador=titular,
+            persona_id, plan, meses, precio_cobrado=precio_plan, canal=banco, pagado_en=momento, pagador=titular,
             nota="Cobro automático con PagoOK", pagook_pago_id=pid, comprobante="", admin_id=None, origen="automatico")
         if not activa:
             raise RuntimeError("proponer devolvio None")
         await cerrar_automatico(persona_id, activa["id"])
     except Exception:
         planes.log.exception("pagos: PagoOK reclamado pero no pude activar el plan (pago %s)", pid)
-        return {**cola, "estado": "ok", "reclamado_sin_activar": True}
+        return sigue
     # 4) Complementos pagados con el plan (si los hay): las mismas fechas de ese periodo. Si este paso fallara,
     #    el pago y el plan ya están: el panel lo muestra en «Complementos pagados sin activar».
-    if prop.get("extras"):
+    if extras:
         try:
-            from . import complementos
-            await complementos.activar(persona_id, prop["extras"], inicio=activa["inicio"], vence=activa["vence"], meses=meses,
+            await complementos.activar(persona_id, extras, inicio=activa["inicio"], vence=activa["vence"], meses=meses,
                                        origen="con_plan", suscripcion_id=activa["id"], canal=banco, pagado_en=momento,
                                        pagador=titular, nota="Pagado junto con el plan (cobro automático)", pagook_pago_id=pid)
             await suscripciones._avisar_alerta(persona_id, "complemento")
         except Exception:
             planes.log.exception("pagos: plan activado pero no pude registrar sus complementos (pago %s)", pid)
-    return {"activado": True, "estado": "ok", "vence": activa["vence"], "plan": plan, "monto": monto, "medio": banco}
+    return {"estado": "activado", "vence": activa["vence"], "plan": plan, "monto": monto, "medio": banco}
+
+
+def _respuesta(res: dict) -> JSONResponse:
+    return JSONResponse({"ok": True, "activado": res["estado"] == "activado", "esperando": res["estado"] == "esperando"},
+                        headers={"Cache-Control": "no-store"})
 
 
 @router.post("/api/club/pago")
@@ -524,8 +683,18 @@ async def api_ya_pague(payload: dict, request: Request):
         return JSONResponse({"ok": False, "error": TX["e_titular"]}, status_code=422)
     if await _ya_lo_incluye(s["persona_id"], datos, codigo):
         return JSONResponse({"ok": False, "error": TX["e_plan_mayor"]}, status_code=409)
-    if await pendiente_de(s["persona_id"]):
-        return JSONResponse({"ok": False, "error": TX["e_pendiente"]}, status_code=409)
+    ahora, auto = datetime.now(planes.LIMA), automatico(cfg)
+    sol = await pendiente_de(s["persona_id"])
+    if sol:
+        # Volvió a pulsar «Ya pagué»: si su aviso aún se está confirmando, se suma a ESA búsqueda (no se crea otro
+        # aviso ni se reclama otro pago); si ya está en la cola manual, se le dice que ya lo tenemos.
+        if not en_espera(sol, ahora, auto):
+            return JSONResponse({"ok": False, "error": TX["e_pendiente"]}, status_code=409)
+        try:
+            return _respuesta(await confirmar(s["persona_id"], datos))
+        except Exception:
+            planes.log.exception("pagos: no pude confirmar el aviso")
+            return _respuesta({"estado": "esperando"})
     # El monto lo pone el servidor, nunca el navegador: mensual, anual o "completa tu año" (si sigue en plazo).
     prop, _ = await propuesta(s["persona_id"], codigo, str(payload.get("periodo") or "mensual"))
     if not prop:
@@ -543,18 +712,41 @@ async def api_ya_pague(payload: dict, request: Request):
             return JSONResponse({"ok": False, "error": TX["e_extras"]}, status_code=422)
         pedido = ofrece["pedido"]
         prop = {**prop, "plan_total": prop["total"], "total": prop["total"] + ofrece["total"], "extras": ofrece["detalle"]}
-    from . import embudo
-    await embudo.registrar(request, "ya_pague", codigo, s["persona_id"])
+    # Doble pulsación tras un cobro que ya se activó (otra pestaña, botón Atrás): es el mismo pago, no otro aviso.
+    if repetido(await ultima_de(s["persona_id"]), codigo, prop["meses"], prop["total"], ahora):
+        return _respuesta({"estado": "activado"})
     try:
-        res = await _cobrar_con_pagook(s["persona_id"], codigo, canal, pagador, prop, datos)
+        # El aviso se guarda primero (con sus complementos): desde ese instante corre la espera y su hora es el ancla
+        # de la ventana. Si otra pulsación simultánea lo creó antes, esta se suma a la misma búsqueda.
+        nuevo = await crear(s["persona_id"], codigo, prop["total"], canal, pagador, ahora, prop["meses"], pedido)
     except Exception:
         planes.log.exception("pagos: no pude registrar el aviso")
         return JSONResponse({"ok": False, "error": TX["e_falla"]}, status_code=500)
-    if res["estado"] == "pendiente":
+    if nuevo:
+        from . import embudo
+        await embudo.registrar(request, "ya_pague", codigo, s["persona_id"])
+    elif not en_espera(await pendiente_de(s["persona_id"]), ahora, auto):
         return JSONResponse({"ok": False, "error": TX["e_pendiente"]}, status_code=409)
-    if pedido:                                   # el aviso recuerda qué complementos se pagaron con el plan
-        try:
-            await complementos.anotar_en_solicitud(s["persona_id"], pedido)
-        except Exception:
-            planes.log.exception("pagos: no pude anotar los complementos en el aviso")
-    return JSONResponse({"ok": True, "activado": res["activado"]}, headers={"Cache-Control": "no-store"})
+    try:
+        res = await confirmar(s["persona_id"], datos, primera=nuevo)
+    except Exception:                            # el aviso ya está guardado: la espera (o la cola manual) sigue su curso
+        planes.log.exception("pagos: no pude buscar el pago del aviso")
+        res = {"estado": "cola"}
+    return _respuesta(res)
+
+
+@router.post("/api/club/pago/estado")
+async def api_estado_pago(request: Request):
+    """Lo que pregunta la pantalla «Estamos confirmando tu pago…» cada CADA_SEG: hace UN intento más de ubicar el pago
+    y dice cómo va. -> {ok, estado: 'activado' | 'esperando' | 'cola' | 'nada', falta}."""
+    from . import club
+    s = await club.socio_actual(request)
+    sin_cache = {"Cache-Control": "no-store"}
+    if not s or not s.get("persona_id"):
+        return JSONResponse({"ok": False, "estado": "nada", "error": TX["e_sesion"]}, status_code=401, headers=sin_cache)
+    try:
+        res = await confirmar(s["persona_id"], await planes.cargar())
+    except Exception:                            # un tropiezo no corta la espera: la pantalla vuelve a preguntar
+        planes.log.exception("pagos: no pude confirmar el aviso")
+        res = {"estado": "esperando"}
+    return JSONResponse({"ok": True, "estado": res["estado"], "falta": res.get("falta", 0)}, headers=sin_cache)

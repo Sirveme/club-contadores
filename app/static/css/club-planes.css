@@ -417,6 +417,11 @@ body:has(.pago .pl-p55) { --pl-actual: var(--pl-p55); }
 .pago-despues { margin: 0; color: var(--muted); font-size: .93em; text-align: center; }
 .pago-resumen { margin: 0; padding: .8em .9em; border-radius: .6em; background: var(--cell); border: 1px solid var(--grid); border-left: 3px solid var(--pl);
   font-weight: 600; line-height: 1.45; }
+.pago-espera { display: grid; gap: .7em; }
+.pago-espera-barra { display: block; height: .35em; border-radius: 999px; overflow: hidden; background: var(--cell-2); border: 1px solid var(--grid); }
+.pago-espera-barra::before { content: ""; display: block; width: 35%; height: 100%; border-radius: inherit; background: var(--pl); animation: pago-espera 1.6s ease-in-out infinite alternate; }
+@keyframes pago-espera { from { transform: translateX(0); } to { transform: translateX(186%); } }
+@media (prefers-reduced-motion: reduce) { .pago-espera-barra::before { animation: none; width: 100%; opacity: .55; } }
 .pago-aviso { margin: 0; padding: .7em .9em; border-radius: .6em; line-height: 1.4; border: 1px solid color-mix(in srgb, var(--warn) 60%, var(--grid));
   background: color-mix(in srgb, var(--warn) 10%, var(--cell)); }
 @media (min-width: 700px) { .pago-caja, .pago-form { padding: 1.3em 1.4em 1.4em; } .pago-enviar { justify-self: start; min-width: 15em; padding-inline: 1.8em; } .pago-despues { text-align: left; } }

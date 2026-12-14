@@ -21,28 +21,47 @@ Hallazgos que condicionan el diseño:
    le parecería «reclamado por mí» al Club. Crearla es una escritura en producción de PagoOK → **parada (a)**.
 3. **El pago llega a la empresa a la que está vinculado el celular.** La llave de la empresa «perusistemas» solo ve pagos de celulares
    vinculados a «perusistemas». Hoy tu celular está vinculado a «duilio»: el Club **no vería nada** hasta vincularlo (sección 3).
-4. **Horas:** `hora` es UTC **sin zona** (`2026-12-10T14:03:21`) y es la hora del pago según el celular, no la de llegada del aviso.
-   El Club pide `desde`/`hasta` en UTC sin zona y lee `hora` como UTC.
+4. **Horas:** `hora` es UTC **sin zona** (`2026-12-10T14:03:21`) y es la **hora real del pago según el celular**, no la de llegada al servidor:
+   PagoOK guarda en `pago_detectado.recibido_en` el `timestamp_celular` del aviso cuando es razonable (no adelantado más de 2 minutos ni más
+   viejo que 6 horas respecto de la llegada); si no lo es, guarda la hora del servidor (`app/api/notificaciones.py`, `recibido_en_para`).
+   `desde`/`hasta` filtran por **esa misma hora**. El Club pide `desde`/`hasta` en UTC sin zona y lee `hora` como UTC: ya usa la hora real.
 5. **Nombre:** `nombre` es el texto del aviso (Yape: «Duilio Restuccia»; Plin: «Duilio César Restuccia Eslava»). El emparejamiento es tolerante
    (sin tildes ni mayúsculas, orden indistinto, iniciales y truncados, partículas «de/del/la» ignoradas) y exige al menos dos palabras.
-6. **Límite:** 120 solicitudes por minuto por llave. El Club hace ≤ 3 por «Ya pagué»: sobra.
-7. **Latencia real del aviso** (tu `registro-Ocurrencias-pagoOK.txt`): de ~16 pagos de prueba, la mayoría llegó en segundos, pero varios tardaron
-   2 min, 14 min, 30 min y hasta 41 min (celular apagado o con la pantalla apagada). **Un pago con aviso tardío no se ubica en la ventana de
-   120 s y va a la cola manual.** Es el caso borde normal, no un error. Ver «Propuesta» al final.
+6. **Límite:** 120 solicitudes por minuto por llave. El Club hace 1 al pulsar «Ya pagué» y, si el pago no aparece, 1 cada 6 s mientras dura
+   la espera (10 por minuto por socio que espera): alcanza para 12 socios esperando a la vez. Pasado el límite PagoOK responde `429`; el Club lo
+   trata como «todavía no» y la pantalla sigue preguntando.
+7. **Latencia real del aviso** (tu `registro-Ocurrencias-pagoOK.txt` y lo que confirma PagoOK): la mayoría llega en segundos; el Xiaomi puede
+   entregar un pago 1 a 2 minutos tarde, y con el celular apagado o dormido, mucho más. **Hasta 3 minutos de demora lo cubre la espera**
+   (sección 2); un pago que llega después va a la cola manual. Es el caso borde normal, no un error.
+8. **No hay código de operación.** Un pago se identifica por nombre del pagador, monto exacto y hora. Yape puede enmascarar el apellido
+   («Maria Tor*»); Plin trae el nombre completo.
 
 ## 2. Lo que hace el Club al pulsar «Ya pagué» (implementado)
 
 1. El servidor valida plan, billetera y titular, y **calcula él mismo el monto** (con el precio congelado que corresponda); ignora el que mande el navegador.
-2. Pide a PagoOK los pagos de **ese monto exacto** en la ventana (`PAGOOK_VENTANA_SEG`, 120 s) y reintenta hasta 3 veces con 3 s de espera (el aviso puede tardar unos segundos).
-3. Filtra: monto exacto, dentro de la ventana, billetera Yape/Plin, **nombre emparejado**.
-4. **Una** coincidencia → reserva el id (índice único) → reclama en PagoOK → activa el plan (`origen = 'automatico'`, `nota = 'Cobro automático con PagoOK'`)
-   → cierra el aviso (`via = 'pagook'`). El socio entra directo a «Mi plan» con «¡Listo!».
-5. **Cero o dos o más coincidencias**, PagoOK caído, sin llave, `409` al reclamar o cualquier error → el aviso queda **pendiente** en «Pagos por verificar» como siempre
-   (y si se había reservado un pago, se libera). Si el pago ya se reclamó pero falló la activación, el aviso queda pendiente **con el id del pago** y el panel lo avisa.
-6. Un pago ya usado por otra persona (aunque PagoOK diga `200`) **no** activa a nadie más: la base lo impide.
+2. **Guarda el aviso** (`club_pago_solicitud`, pendiente, con sus complementos). Su hora (`creado_en`) es el **primer «Ya pagué»**: de ahí se cuenta todo.
+3. Pide a PagoOK los pagos de **ese monto exacto** cuya **hora real** (la del celular) esté en la ventana del aviso:
+   desde 120 s antes del primer «Ya pagué» (`PAGOOK_VENTANA_SEG`) hasta el final de la espera, con 60 s de holgura a cada lado por relojes
+   distintos (`PAGOOK_DESFASE_SEG`). La ventana **no** depende de cuándo llegó el pago al servidor ni de en qué intento se lo encuentra.
+4. Filtra: monto exacto, dentro de la ventana, billetera Yape/Plin, **nombre emparejado**, y descarta los pagos que el Club ya usó en otro aviso o periodo.
+5. **Una** coincidencia → liga el id al aviso (un aviso, un pago; índice único: un pago, un aviso) → reclama en PagoOK → activa el plan
+   (`origen = 'automatico'`, `nota = 'Cobro automático con PagoOK'`) → cierra el aviso (`via = 'pagook'`). El socio pasa a «Mi plan» con la bienvenida.
+6. **Si el pago todavía no aparece** (o hay dos o más, o PagoOK no responde, o el reclamo da `409`): la pantalla muestra **«Estamos confirmando tu pago…»**
+   y vuelve a preguntar cada 6 s (`POST /api/club/pago/estado`, un intento por pregunta) durante **3 minutos** (`PAGOOK_CONFIRMA_SEG`, 180).
+   En ese rato el aviso **no** aparece en «Pagos por verificar».
+7. **Pasados los 3 minutos** (o sin llave / con `CLUB_PAGOOK_ABIERTO=0`): el aviso queda en la **cola manual**, como siempre. Si el pago ya se reclamó
+   pero falló la activación, el aviso queda pendiente **con el id del pago** y el panel lo avisa.
+8. **Volver a pulsar «Ya pagué» no duplica nada:** durante la espera se suma a la misma búsqueda (mismo aviso); justo después de activado responde
+   «activado» sin crear otro aviso; en la cola manual responde «Ya tenemos un aviso tuyo en verificación». Un pago ya usado por otra persona
+   (aunque PagoOK diga `200`) **no** activa a nadie más: la base lo impide.
 
 Variables en Railway (servicio del Club): `PAGOOK_API_KEY` (obligatoria; si falta, todo va a la cola manual), `PAGOOK_BASE_URL` (por defecto `https://pagook.pro/api/v1`),
-`PAGOOK_VENTANA_SEG` (120), `PAGOOK_REINTENTOS` (3), `CLUB_PAGOOK_ABIERTO` (1; `0` = todo a la cola manual).
+`PAGOOK_VENTANA_SEG` (120), `PAGOOK_CONFIRMA_SEG` (180; `0` = sin espera: una sola búsqueda y a la cola), `PAGOOK_DESFASE_SEG` (60), `PAGOOK_TIMEOUT` (8),
+`CLUB_PAGOOK_ABIERTO` (1; `0` = todo a la cola manual). **Ninguna de las nuevas es obligatoria.** `PAGOOK_REINTENTOS` y `PAGOOK_ESPERA_SEG` ya no tienen efecto
+(los reintentos los hace la pantalla de espera).
+
+Montos de prueba: el Club solo le pregunta a PagoOK por el **monto del aviso** (el de un plan, o plan + complementos, calculado por el servidor). Con los precios
+de hoy el menor es S/ 5: un pago de S/ 1.06 a S/ 1.20 no coincide con nada y no activa nada.
 
 ## 3. Cómo vincular tu celular a «perusistemas» (según el código; verifica los textos en tu pantalla)
 
@@ -72,8 +91,10 @@ El código de la app 1.6+ exige un **código de vinculación del panel** (el reg
 - Datos: monto, fecha, medio, `pagook_pago_id`, DNI o RUC del socio (boleta o factura según lo que elija; hoy el Club no pregunta eso).
 - Hace falta que decidas: ¿boleta con DNI para todos, o factura si el socio da RUC? ¿serie? ¿qué pasa si Facturalo falla (el plan se activa igual y el comprobante queda pendiente de reintento)?
 
-## 5. Propuesta (no implementada): re-chequeo de avisos tardíos
+## 5. Avisos tardíos: qué cubre la espera y qué no
 
-Si el aviso del banco llega después de los 120 s, el socio queda en la cola manual aunque pagó. Un proceso que cada minuto revise los avisos `pendiente / manual` de los últimos 30 minutos
-y les aplique **la misma regla (monto exacto, nombre, un solo pago)** con la ventana medida desde el instante del aviso, activaría solos a quienes pagaron con aviso lento.
-Mantiene los mismos candados; solo amplía el tiempo. No lo hice porque cambia tu regla de 90–120 s: dime si lo quieres.
+Implementado (deploy-planes-22): la espera de 3 minutos de la sección 2, con la ventana medida desde el primer «Ya pagué» y la hora real del pago.
+Cubre el pago que el celular entrega 1 a 2 minutos tarde, mientras el socio tenga la pantalla abierta (si la cierra y vuelve dentro de los 3 minutos, la espera sigue).
+
+No implementado: seguir buscando **después** de los 3 minutos o con la pantalla cerrada (un proceso del servidor que revise los avisos pendientes).
+Esos casos van a la cola manual. Si se quiere, se aplica la misma regla (monto exacto, nombre, un solo pago, misma ventana); solo amplía el tiempo.

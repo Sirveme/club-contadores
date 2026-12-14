@@ -5,12 +5,24 @@
 {% block titulo %}{{ tx.completar_tipo if tipo == "completar" else tx.tipo[tipo] }} {{ plan.nombre }} · Club de Contadores{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<link rel="stylesheet" href="/static/css/club-planes.css?v=19">
+<link rel="stylesheet" href="/static/css/club-planes.css?v=20">
 {% endblock %}
 {% block contenido %}
 <div class="portal pago" id="hoja">
   <section class="plan pl-{{ pendiente.plan_codigo if pendiente else plan.codigo }}">
-    {% if pendiente %}
+    {% if espera %}
+    {# El pago aún no aparece: la pantalla vuelve a preguntar sola (club-pago.js) hasta que se active o termine la espera. #}
+    <header class="plan-cab">
+      <p class="antetitulo">{{ pendiente.plan }}</p>
+      <h1>{{ tx.espera_titulo }}</h1>
+      <p class="linea">{{ tx.espera_linea.format(plazo=espera.plazo, plan=pendiente.plan) }}</p>
+    </header>
+    <div class="pago-espera" id="pagoEspera" role="status" data-cada="{{ espera.cada }}" data-falta="{{ espera.falta }}">
+      <span class="pago-espera-barra" aria-hidden="true"></span>
+      <p class="pago-resumen">{{ tx.espera_det.format(monto=pendiente.monto, medio=pendiente.medio, pagador=pendiente.pagador) }}</p>
+    </div>
+    <p class="muro-nota">{{ tx.espera_nota }}</p>
+    {% elif pendiente %}
     <header class="plan-cab">
       <p class="antetitulo">{{ pendiente.plan }}</p>
       <h1>{{ tx.recibido }}</h1>
@@ -107,7 +119,7 @@
       </div>
       <p class="pago-msg" id="pagoMsg" role="alert"></p>
       <button type="submit" class="pago-enviar">{{ tx.enviar.format(monto=monto) }}</button>
-      <p class="pago-despues">{{ tx.despues }}</p>
+      <p class="pago-despues">{{ despues }}</p>
     </form>
 
     <p class="pago-sumamos">{{ tx.sumamos }} <a href="/ideas">{{ tx.pide }} →</a></p>
@@ -139,5 +151,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/club-pago.js?v=4"></script>
+<script src="/static/js/club-pago.js?v=5"></script>
 {% endblock %}

@@ -72,7 +72,7 @@ async def _persona(dni: str) -> dict | None:
                                     "buzon": S.clientes_buzon(ctx, x["codigo"])})
     # Su aviso "Ya pagué" por verificar: rellena el formulario de activar.
     p["pago"] = None
-    sol = await pagos.pendiente_de(p["id"])
+    sol = await pagos.por_verificar(p["id"])                   # no el que todavía se está confirmando solo
     if sol and ctx["cfg"].get("_pagook") == "1":                 # si el cobro automatico ya reclamo el pago en PagoOK
         sol["pagook_pago_id"] = await db._pool.fetchval(
             "SELECT pagook_pago_id FROM club_pago_solicitud WHERE id = $1", sol["id"])
